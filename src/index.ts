@@ -38,8 +38,10 @@ export function apply(ctx: Context, config: PluginConfig) {
   const jmHttp = new JmHttp({ http: ctx.http, logger, config })
   const client = new JmClient(jmHttp, config, logger)
   const downloader = new AlbumDownloader(root, client, config, logger)
+  const albumLocks = new Map<string, Promise<void>>()
 
-  const queue = new TaskQueue<DownloadAlbumInput & { session?: Session }, DownloadAlbumResult>(async (input) => {
+  // 执行单个下载任务，并确保 cleanup 不覆盖原始错误。
+  async function processDownloadTask(input: DownloadAlbumInput & { session?: Session }): Promise<DownloadAlbumResult> {
     let result: DownloadAlbumResult | undefined
     let originalError: unknown
     let hasOriginalError = false
@@ -63,6 +65,26 @@ export function apply(ctx: Context, config: PluginConfig) {
 
     if (hasOriginalError) throw originalError
     return result as DownloadAlbumResult
+  }
+
+  const queue = new TaskQueue<DownloadAlbumInput & { session?: Session }, DownloadAlbumResult>(async (input) => {
+    const previousLock = albumLocks.get(input.albumId) ?? Promise.resolve()
+    let releaseLock!: () => void
+    const currentLock = new Promise<void>((resolve) => {
+      releaseLock = resolve
+    })
+    const nextLock = previousLock.catch(() => undefined).then(() => currentLock)
+    albumLocks.set(input.albumId, nextLock)
+    await previousLock.catch(() => undefined)
+
+    try {
+      return await processDownloadTask(input)
+    } finally {
+      releaseLock()
+      if (albumLocks.get(input.albumId) === nextLock) {
+        albumLocks.delete(input.albumId)
+      }
+    }
   }, config.concurrentTaskLimit)
 
   if (config.debug) {

@@ -6,6 +6,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defaultConfig, type Config } from '../src/config'
 import type { DownloadAlbumInput, DownloadAlbumResult } from '../src/task/downloader'
 
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
 const mocks = vi.hoisted(() => ({
   cleanup: vi.fn(),
   download: vi.fn(),
@@ -111,5 +119,54 @@ describe('apply', () => {
       'JMComic cleanup failed after task error',
       cleanupError
     )
+  })
+
+  it('同一本子任务会等待前一个任务完成 cleanup 后再开始下载', async () => {
+    const firstResult: DownloadAlbumResult = {
+      albumId: '123',
+      extension: 'pdf',
+      fileName: 'first.pdf',
+      filePath: '/tmp/first.pdf',
+      title: '标题'
+    }
+    const secondResult: DownloadAlbumResult = {
+      albumId: '123',
+      extension: 'zip',
+      fileName: 'second.zip',
+      filePath: '/tmp/second.zip',
+      title: '标题'
+    }
+    const firstDownload = deferred<DownloadAlbumResult>()
+    const firstCleanup = deferred<void>()
+
+    mocks.download
+      .mockReturnValueOnce(firstDownload.promise)
+      .mockResolvedValueOnce(secondResult)
+    mocks.sendDownloadResult.mockResolvedValue(undefined)
+    mocks.cleanup
+      .mockReturnValueOnce(firstCleanup.promise)
+      .mockResolvedValueOnce(undefined)
+
+    apply(createContext(), createConfig())
+
+    const firstTask = mocks.processor?.({ albumId: '123', format: 'pdf' })
+    const secondTask = mocks.processor?.({ albumId: '123', format: 'zip' })
+
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(mocks.download).toHaveBeenCalledTimes(1)
+
+    firstDownload.resolve(firstResult)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(mocks.download).toHaveBeenCalledTimes(1)
+
+    firstCleanup.resolve()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+
+    expect(mocks.download).toHaveBeenCalledTimes(2)
+    await expect(Promise.all([firstTask, secondTask])).resolves.toEqual([
+      firstResult,
+      secondResult
+    ])
   })
 })

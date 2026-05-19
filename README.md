@@ -23,6 +23,7 @@
 
 ## 配置项
 
+- `enableTools`：是否注册 ChatLuna 工具。
 - `defaultFormat`：默认输出格式，可选 `pdf` 或 `zip`。
 - `fileMethod`：文件发送方式，可选 `buffer` 或 `file`。
 - `password`：ZIP 默认密码；PDF 暂不支持密码。
