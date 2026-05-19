@@ -3,6 +3,7 @@
 
 import { rm } from 'node:fs/promises'
 
+// 清理文件名中的非法字符并提供空名称兜底。
 export function sanitizeFileName(fileName: string) {
   const sanitized = fileName
     .replace(/[<>:"/\\|?*()[\]{}!#$&;'`~]/g, '_')
@@ -14,6 +15,7 @@ export function sanitizeFileName(fileName: string) {
   return sanitized || 'untitled'
 }
 
+// 根据模板生成输出名，并统一做文件名清理。
 export function formatOutputName(template: string, name: string, id: string, index?: number) {
   return sanitizeFileName(
     template
@@ -23,6 +25,7 @@ export function formatOutputName(template: string, name: string, id: string, ind
   )
 }
 
+// 删除目录或文件，不存在时静默跳过。
 export async function removeDirIfExists(path: string) {
   await rm(path, { recursive: true, force: true })
 }
