@@ -140,4 +140,15 @@ describe('JmClient', () => {
 
     await expect(client.requestScrambleId('123')).resolves.toBe(0)
   })
+
+  it('downloads image through image hosts', async () => {
+    const data = new ArrayBuffer(3)
+    const request = vi.fn(async () => data)
+    const client = new JmClient({ request } as unknown as JmHttp, defaultConfig, createLogger())
+
+    await expect(client.downloadImage('123', '00001.webp')).resolves.toBe(data)
+    expect(request).toHaveBeenCalledWith('/media/photos/123/00001.webp', 'GET', {
+      responseType: 'arraybuffer'
+    }, 'image')
+  })
 })

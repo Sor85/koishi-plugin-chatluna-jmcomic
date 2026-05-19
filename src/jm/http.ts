@@ -36,6 +36,11 @@ export class JmHttp {
       for (let attempt = 1; attempt <= this.options.config.retryCount; attempt++) {
         try {
           const response = await this.options.http<T>(method, url, requestConfig)
+
+          if (kind === 'image' && response.data instanceof ArrayBuffer && response.data.byteLength === 0) {
+            throw new Error('empty image response')
+          }
+
           return response.data as T
         } catch (error) {
           lastError = error

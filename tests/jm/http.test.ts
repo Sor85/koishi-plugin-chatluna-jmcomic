@@ -56,6 +56,34 @@ describe('JmHttp', () => {
     })
   })
 
+  it('tries the next image host when an image response is empty', async () => {
+    const emptyData = new ArrayBuffer(0)
+    const imageData = new ArrayBuffer(3)
+    const http = vi.fn(async (_method: string, url: string) => {
+      if (url.includes(JM_IMAGE_URL_LIST[0])) {
+        return { data: emptyData }
+      }
+
+      return { data: imageData }
+    }) as unknown as HTTP
+    const client = new JmHttp({
+      http,
+      logger: createLogger(),
+      config: { ...defaultConfig, retryCount: 1 }
+    })
+
+    await expect(client.request<ArrayBuffer>('/media/photos/1/00001.webp', 'GET', {
+      responseType: 'arraybuffer'
+    }, 'image')).resolves.toBe(imageData)
+
+    expect(http).toHaveBeenNthCalledWith(1, 'GET', `https://${JM_IMAGE_URL_LIST[0]}/media/photos/1/00001.webp`, {
+      responseType: 'arraybuffer'
+    })
+    expect(http).toHaveBeenNthCalledWith(2, 'GET', `https://${JM_IMAGE_URL_LIST[1]}/media/photos/1/00001.webp`, {
+      responseType: 'arraybuffer'
+    })
+  })
+
   it('throws JmRequestError when every retry fails', async () => {
     const http = vi.fn(async () => {
       throw new Error('network failed')
