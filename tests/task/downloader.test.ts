@@ -1,0 +1,149 @@
+// 整本下载编排测试。
+// 使用 fake JM 客户端和本地小图片验证下载、导出与清理流程。
+
+import { access, mkdir, rm, stat, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { Logger } from 'koishi'
+import sharp from 'sharp'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { defaultConfig, type Config } from '../../src/config'
+import { InvalidInputError } from '../../src/errors'
+import type { JmClient } from '../../src/jm/client'
+import type { JmAlbumEntity, JmPhotoEntity } from '../../src/jm/types'
+import { AlbumDownloader } from '../../src/task/downloader'
+
+const root = join(process.cwd(), '.tmp-downloader-test')
+
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true })
+})
+
+async function createImageBuffer() {
+  return sharp({ create: { width: 2, height: 2, channels: 3, background: '#fff' } }).png().toBuffer()
+}
+
+function toArrayBuffer(buffer: Buffer): ArrayBuffer {
+  return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer
+}
+
+function createPhoto(id: string, images: string[]): JmPhotoEntity {
+  return {
+    id,
+    name: `章节 ${id}`,
+    images,
+    imageNames: images.map((image) => image.split('.')[0]),
+    getSplitNumbers: vi.fn(() => images.map(() => 0))
+  }
+}
+
+function createAlbum(photos: JmPhotoEntity[]): JmAlbumEntity {
+  return {
+    id: '123',
+    name: '测试本子',
+    authors: [],
+    tags: [],
+    actors: [],
+    likes: '0',
+    totalViews: '0',
+    series: [],
+    photos
+  }
+}
+
+function createClient(album: JmAlbumEntity, data: ArrayBuffer) {
+  return {
+    getAlbumById: vi.fn(async () => album),
+    requestScrambleId: vi.fn(async () => 0),
+    downloadImage: vi.fn(async () => data)
+  }
+}
+
+function createDownloader(client: ReturnType<typeof createClient>, config?: Partial<Config>) {
+  return new AlbumDownloader(
+    root,
+    client as unknown as JmClient,
+    { ...defaultConfig, fileName: '{{name}}-{{id}}', zipLevel: 0, ...config },
+    { info: vi.fn() } as unknown as Logger
+  )
+}
+
+describe('AlbumDownloader', () => {
+  it('rejects non-numeric album id', async () => {
+    const data = toArrayBuffer(await createImageBuffer())
+    const client = createClient(createAlbum([createPhoto('123', ['1.png'])]), data)
+    const downloader = createDownloader(client)
+
+    await expect(downloader.download({ albumId: 'abc', format: 'pdf' }))
+      .rejects.toThrow(InvalidInputError)
+    await expect(downloader.download({ albumId: 'abc', format: 'pdf' }))
+      .rejects.toThrow('albumId 必须是数字')
+  })
+
+  it('rejects pdf password', async () => {
+    const data = toArrayBuffer(await createImageBuffer())
+    const client = createClient(createAlbum([createPhoto('123', ['1.png'])]), data)
+    const downloader = createDownloader(client)
+
+    await expect(downloader.download({ albumId: '123', format: 'pdf', password: 'secret' }))
+      .rejects.toThrow(InvalidInputError)
+    expect(client.getAlbumById).not.toHaveBeenCalled()
+  })
+
+  it('downloads a single chapter and creates a non-empty pdf', async () => {
+    const data = toArrayBuffer(await createImageBuffer())
+    const photo = createPhoto('123', ['2.png', '1.png'])
+    const album = createAlbum([photo])
+    const client = createClient(album, data)
+    const downloader = createDownloader(client)
+
+    const result = await downloader.download({ albumId: '123', format: 'pdf' })
+
+    expect(result.fileName).toBe('测试本子-123.pdf')
+    expect(result.extension).toBe('pdf')
+    expect((await stat(result.filePath)).size).toBeGreaterThan(0)
+    expect(client.getAlbumById).toHaveBeenCalledWith('123')
+    expect(client.requestScrambleId).toHaveBeenCalledWith('123')
+    expect(client.downloadImage).toHaveBeenCalledTimes(2)
+    expect(client.downloadImage).toHaveBeenCalledWith('123', '2.png')
+    expect(client.downloadImage).toHaveBeenCalledWith('123', '1.png')
+  })
+
+  it('creates a non-empty password zip', async () => {
+    const data = toArrayBuffer(await createImageBuffer())
+    const client = createClient(createAlbum([createPhoto('123', ['1.png'])]), data)
+    const downloader = createDownloader(client)
+
+    const result = await downloader.download({ albumId: '123', format: 'zip', password: 'secret' })
+
+    expect(result.fileName).toBe('测试本子-123.zip')
+    expect(result.extension).toBe('zip')
+    expect((await stat(result.filePath)).size).toBeGreaterThan(0)
+    expect(client.downloadImage).toHaveBeenCalledWith('123', '1.png')
+  })
+
+  it('removes album directory when cache is disabled', async () => {
+    const data = toArrayBuffer(await createImageBuffer())
+    const client = createClient(createAlbum([createPhoto('123', ['1.png'])]), data)
+    const downloader = createDownloader(client, { cache: false })
+    const albumDir = join(root, 'album', '123')
+    await mkdir(albumDir, { recursive: true })
+    await writeFile(join(albumDir, 'keep.txt'), 'cache')
+
+    await downloader.cleanup('123')
+
+    await expect(access(albumDir)).rejects.toThrow()
+  })
+
+  it('keeps album directory when cache is enabled', async () => {
+    const data = toArrayBuffer(await createImageBuffer())
+    const client = createClient(createAlbum([createPhoto('123', ['1.png'])]), data)
+    const downloader = createDownloader(client, { cache: true })
+    const albumDir = join(root, 'album', '123')
+    await mkdir(albumDir, { recursive: true })
+    await writeFile(join(albumDir, 'keep.txt'), 'cache')
+
+    await downloader.cleanup('123')
+
+    await expect(access(albumDir)).resolves.toBeUndefined()
+  })
+})
