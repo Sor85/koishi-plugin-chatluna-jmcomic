@@ -17,6 +17,36 @@ import {
 import type { DownloadAlbumInput, DownloadAlbumResult } from '../../src/task/downloader'
 import type { TaskQueue } from '../../src/task/queue'
 
+vi.mock('koishi', () => ({
+  h: {
+    file(
+      data: string | Buffer,
+      typeOrAttrs?: string | Record<string, unknown>,
+      attrs?: Record<string, unknown>
+    ) {
+      if (typeof typeOrAttrs === 'string') {
+        return {
+          type: 'file',
+          attrs: {
+            ...attrs,
+            src: `data:${typeOrAttrs};base64,${Buffer.from(data as Buffer).toString('base64')}`
+          },
+          children: []
+        }
+      }
+
+      return {
+        type: 'file',
+        attrs: {
+          ...typeOrAttrs,
+          src: data
+        },
+        children: []
+      }
+    }
+  }
+}))
+
 function createConfig(overrides: Partial<Config> = {}): Config {
   return { ...defaultConfig, ...overrides }
 }

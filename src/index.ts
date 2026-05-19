@@ -41,16 +41,28 @@ export function apply(ctx: Context, config: PluginConfig) {
 
   const queue = new TaskQueue<DownloadAlbumInput & { session?: Session }, DownloadAlbumResult>(async (input) => {
     let result: DownloadAlbumResult | undefined
+    let originalError: unknown
+    let hasOriginalError = false
 
     try {
       result = await downloader.download(input)
       await sendDownloadResult(input.session, result, config)
-      return result
+    } catch (error) {
+      originalError = error
+      hasOriginalError = true
     } finally {
       if (!config.cache) {
-        await downloader.cleanup(result?.albumId ?? input.albumId)
+        try {
+          await downloader.cleanup(result?.albumId ?? input.albumId)
+        } catch (cleanupError) {
+          if (!hasOriginalError) throw cleanupError
+          logger.warn('JMComic cleanup failed after task error', cleanupError)
+        }
       }
     }
+
+    if (hasOriginalError) throw originalError
+    return result as DownloadAlbumResult
   }, config.concurrentTaskLimit)
 
   if (config.debug) {
