@@ -12,10 +12,22 @@ describe('sanitizeFileName', () => {
   it('uses fallback for empty names', () => {
     expect(sanitizeFileName('***')).toBe('untitled')
   })
+
+  it('removes edge dots after truncation', () => {
+    expect(sanitizeFileName(`${'a'.repeat(179)}.tail`)).toBe('a'.repeat(179))
+  })
+
+  it('replaces control characters', () => {
+    expect(sanitizeFileName('a\u0000b\u001fc')).toBe('a_b_c')
+  })
 })
 
 describe('formatOutputName', () => {
   it('replaces known placeholders and sanitizes result', () => {
     expect(formatOutputName('{{name}} ({{id}})', 'A/B', '123')).toBe('A_B_123')
+  })
+
+  it('replaces index placeholder', () => {
+    expect(formatOutputName('{{name}}-{{id}}-{{index}}', 'A', '123', 2)).toBe('A-123-2')
   })
 })

@@ -6,11 +6,12 @@ import { rm } from 'node:fs/promises'
 // 清理文件名中的非法字符并提供空名称兜底。
 export function sanitizeFileName(fileName: string) {
   const sanitized = fileName
-    .replace(/[<>:"/\\|?*()[\]{}!#$&;'`~]/g, '_')
+    .replace(/[\x00-\x1f\x7f<>:"/\\|?*()[\]{}!#$&;'`~]/g, '_')
     .replace(/\s+/g, '_')
     .replace(/_+/g, '_')
     .replace(/^[._]+|[._]+$/g, '')
     .slice(0, 180)
+    .replace(/^[._]+|[._]+$/g, '')
 
   return sanitized || 'untitled'
 }

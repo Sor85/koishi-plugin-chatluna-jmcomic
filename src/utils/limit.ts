@@ -3,6 +3,10 @@
 
 // 按指定并发数运行任务，并保持结果顺序。
 export async function limitAll<T>(jobs: Array<() => Promise<T>>, limit: number): Promise<T[]> {
+  if (limit < 1) {
+    throw new RangeError('limit must be greater than 0')
+  }
+
   const results: T[] = new Array(jobs.length)
   let next = 0
 
