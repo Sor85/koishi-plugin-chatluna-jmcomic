@@ -1,7 +1,8 @@
 // JM 移动端加密工具。
 // token 用于请求头，AES 解密用于解析 API 返回的 base64 data。
 
-import { createDecipheriv, createHash, Encoding } from 'node:crypto'
+import { createDecipheriv, createHash } from 'node:crypto'
+import type { Encoding } from 'node:crypto'
 import { JM_APP_DATA_SECRET, JM_APP_TOKEN_SECRET, JM_APP_VERSION } from './constants'
 
 // 计算字符串的 MD5 十六进制摘要。
