@@ -29,6 +29,8 @@ describe('limitAll', () => {
   })
 
   it('rejects invalid concurrency', async () => {
-    await expect(limitAll([async () => 'a'], 0)).rejects.toThrow('limit must be greater than 0')
+    for (const limit of [0, -1, Number.NaN, 1.5, Infinity]) {
+      await expect(limitAll([async () => 'a'], limit)).rejects.toThrow('limit must be greater than 0')
+    }
   })
 })
