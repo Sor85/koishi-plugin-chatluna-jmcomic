@@ -1,8 +1,14 @@
 // Koishi 插件入口。
-// 第一阶段只暴露配置骨架，后续任务逐步接入 JM 客户端和 ChatLuna 工具。
+// 负责配置、JM 服务、下载队列和 ChatLuna 工具注册。
 
-import { Context, Schema } from 'koishi'
+import { join } from 'node:path'
+import { Context, Schema, type Session } from 'koishi'
+import { registerChatLunaTools, sendDownloadResult } from './chatluna/tools'
 import { Config as PluginConfig, defaultConfig } from './config'
+import { JmClient } from './jm/client'
+import { JmHttp } from './jm/http'
+import { AlbumDownloader, type DownloadAlbumInput, type DownloadAlbumResult } from './task/downloader'
+import { TaskQueue } from './task/queue'
 
 export const name = 'chatluna-jmcomic'
 
@@ -28,8 +34,41 @@ export const Config: Schema<PluginConfig> = Schema.object({
 
 export function apply(ctx: Context, config: PluginConfig) {
   const logger = ctx.logger(name)
+  const root = join(ctx.baseDir, 'data', 'chatluna-jmcomic')
+  const jmHttp = new JmHttp({ http: ctx.http, logger, config })
+  const client = new JmClient(jmHttp, config, logger)
+  const downloader = new AlbumDownloader(root, client, config, logger)
+
+  const queue = new TaskQueue<DownloadAlbumInput & { session?: Session }, DownloadAlbumResult>(async (input) => {
+    let result: DownloadAlbumResult | undefined
+
+    try {
+      result = await downloader.download(input)
+      await sendDownloadResult(input.session, result, config)
+      return result
+    } finally {
+      if (!config.cache) {
+        await downloader.cleanup(result?.albumId ?? input.albumId)
+      }
+    }
+  }, config.concurrentTaskLimit)
 
   if (config.debug) {
     logger.info('chatluna-jmcomic loaded')
   }
+
+  if (!config.enableTools) return
+
+  ctx.inject(['chatluna'], (injectedCtx) => {
+    const disposers = registerChatLunaTools({
+      chatluna: injectedCtx.chatluna,
+      client,
+      queue,
+      config
+    })
+
+    injectedCtx.on('dispose', () => {
+      for (const dispose of disposers) dispose()
+    })
+  })
 }
