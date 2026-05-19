@@ -34,6 +34,14 @@ describe('createZipFromDirectory', () => {
 
     expect((await stat(output)).size).toBeGreaterThan(0)
   })
+
+  it('rejects when source directory does not exist', async () => {
+    await mkdir(root, { recursive: true })
+    const output = join(root, 'missing-dir.zip')
+
+    await expect(createZipFromDirectory([{ directory: join(root, 'missing'), destpath: false }], output, undefined, 6))
+      .rejects.toThrow()
+  })
 })
 
 describe('createZipFromFile', () => {
@@ -46,5 +54,12 @@ describe('createZipFromFile', () => {
     await createZipFromFile(input, output, undefined, 6)
 
     expect((await stat(output)).size).toBeGreaterThan(0)
+  })
+
+  it('rejects when input file does not exist', async () => {
+    await mkdir(root, { recursive: true })
+    const output = join(root, 'missing-file.zip')
+
+    await expect(createZipFromFile(join(root, 'missing.txt'), output, undefined, 6)).rejects.toThrow()
   })
 })

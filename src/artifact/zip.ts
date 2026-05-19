@@ -52,6 +52,7 @@ async function writeZip(
     output.on('close', resolve)
     output.on('error', reject)
     archive.on('error', reject)
+    archive.on('warning', reject)
     archive.pipe(output)
 
     append(archive)
@@ -66,6 +67,14 @@ export async function createZipFromDirectory(
   password: string | undefined,
   level: number
 ): Promise<void> {
+  for (const source of sources) {
+    const stat = await fs.promises.stat(source.directory)
+
+    if (!stat.isDirectory()) {
+      throw new Error(`ZIP source is not a directory: ${source.directory}`)
+    }
+  }
+
   await writeZip(outputPath, password, level, (archive) => {
     for (const source of sources) {
       archive.directory(source.directory, source.destpath)
