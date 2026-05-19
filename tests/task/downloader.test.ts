@@ -1,13 +1,13 @@
 // 整本下载编排测试。
 // 使用 fake JM 客户端和本地小图片验证下载、导出与清理流程。
 
-import { access, mkdir, rm, stat, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { access, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import type { Logger } from 'koishi'
 import sharp from 'sharp'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defaultConfig, type Config } from '../../src/config'
-import { InvalidInputError } from '../../src/errors'
+import { ArtifactError, InvalidInputError } from '../../src/errors'
 import type { JmClient } from '../../src/jm/client'
 import type { JmAlbumEntity, JmPhotoEntity } from '../../src/jm/types'
 import { AlbumDownloader } from '../../src/task/downloader'
@@ -119,6 +119,64 @@ describe('AlbumDownloader', () => {
     expect(result.extension).toBe('zip')
     expect((await stat(result.filePath)).size).toBeGreaterThan(0)
     expect(client.downloadImage).toHaveBeenCalledWith('123', '1.png')
+  })
+
+  it('rejects album without photos', async () => {
+    const data = toArrayBuffer(await createImageBuffer())
+    const client = createClient(createAlbum([]), data)
+    const downloader = createDownloader(client)
+
+    await expect(downloader.download({ albumId: '123', format: 'pdf' }))
+      .rejects.toThrow(ArtifactError)
+  })
+
+  it('rejects photo without images', async () => {
+    const data = toArrayBuffer(await createImageBuffer())
+    const client = createClient(createAlbum([createPhoto('123', [])]), data)
+    const downloader = createDownloader(client)
+
+    await expect(downloader.download({ albumId: '123', format: 'zip' }))
+      .rejects.toThrow(ArtifactError)
+  })
+
+  it('removes stale decoded files before downloading again', async () => {
+    const data = toArrayBuffer(await createImageBuffer())
+    const client = createClient(createAlbum([createPhoto('123', ['current.png'])]), data)
+    const downloader = createDownloader(client)
+    const decodedDir = join(root, 'album', '123', 'decoded')
+    await mkdir(decodedDir, { recursive: true })
+    await writeFile(join(decodedDir, 'old.png'), await createImageBuffer())
+
+    await downloader.download({ albumId: '123', format: 'zip' })
+
+    expect((await readdir(decodedDir)).sort()).toEqual(['current.png'])
+  })
+
+  it('keeps decoded image paths in album image order', async () => {
+    const data = toArrayBuffer(await createImageBuffer())
+    const album = createAlbum([
+      createPhoto('101', ['2.png', '1.png']),
+      createPhoto('102', ['b.png', 'a.png'])
+    ])
+    const client = createClient(album, data)
+    const downloader = createDownloader(client)
+    const albumDir = join(root, 'album', '123')
+    await mkdir(join(albumDir, 'decoded', '101'), { recursive: true })
+    await mkdir(join(albumDir, 'decoded', '102'), { recursive: true })
+    await writeFile(join(albumDir, 'decoded', '101', '1.png'), '1')
+    await writeFile(join(albumDir, 'decoded', '101', '2.png'), '2')
+    await writeFile(join(albumDir, 'decoded', '102', 'a.png'), 'a')
+    await writeFile(join(albumDir, 'decoded', '102', 'b.png'), 'b')
+
+    const listDecodedImages = (
+      downloader as unknown as {
+        listDecodedImages(album: JmAlbumEntity, albumDir: string): Promise<string[]>
+      }
+    ).listDecodedImages.bind(downloader)
+
+    const paths = await listDecodedImages(album, albumDir)
+
+    expect(paths.map((path) => basename(path))).toEqual(['2.png', '1.png', 'b.png', 'a.png'])
   })
 
   it('removes album directory when cache is disabled', async () => {

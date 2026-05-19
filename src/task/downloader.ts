@@ -1,7 +1,7 @@
 // 整本下载编排服务。
 // 它把 JM 客户端、图片解密、PDF/ZIP 导出和缓存清理串成一个任务。
 
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Logger } from 'koishi'
 import { createPdfFromImages } from '../artifact/pdf'
@@ -49,6 +49,8 @@ export class AlbumDownloader {
     }
 
     const album = await this.client.getAlbumById(input.albumId)
+    this.validateAlbum(album)
+
     const albumDir = join(this.root, 'album', album.id)
     const outputDir = join(albumDir, 'output')
     await mkdir(outputDir, { recursive: true })
@@ -82,9 +84,23 @@ export class AlbumDownloader {
     }
   }
 
+  private validateAlbum(album: JmAlbumEntity): void {
+    if (album.photos.length === 0) {
+      throw new ArtifactError(`本子无图片：${album.id}`)
+    }
+
+    for (const photo of album.photos) {
+      if (photo.images.length === 0) {
+        throw new ArtifactError(`章节无图片：${photo.id}`)
+      }
+    }
+  }
+
   private async downloadAndDecodePhoto(photo: JmPhotoEntity, albumDir: string, nested: boolean): Promise<void> {
     const originDir = nested ? join(albumDir, 'origin', photo.id) : join(albumDir, 'origin')
     const decodedDir = nested ? join(albumDir, 'decoded', photo.id) : join(albumDir, 'decoded')
+    await removeDirIfExists(originDir)
+    await removeDirIfExists(decodedDir)
     await mkdir(originDir, { recursive: true })
     await mkdir(decodedDir, { recursive: true })
 
@@ -151,14 +167,12 @@ export class AlbumDownloader {
 
   private async listDecodedImages(album: JmAlbumEntity, albumDir: string): Promise<string[]> {
     const decodedRoot = join(albumDir, 'decoded')
-    const dirs = album.photos.length > 1
-      ? album.photos.map((photo) => join(decodedRoot, photo.id))
-      : [decodedRoot]
+    const nested = album.photos.length > 1
 
     const paths: string[] = []
-    for (const dir of dirs) {
-      const files = await readdir(dir)
-      paths.push(...files.sort().map((file) => join(dir, file)))
+    for (const photo of album.photos) {
+      const dir = nested ? join(decodedRoot, photo.id) : decodedRoot
+      paths.push(...photo.images.map((image) => join(dir, sanitizeFileName(image))))
     }
 
     return paths
