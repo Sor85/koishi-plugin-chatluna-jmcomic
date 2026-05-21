@@ -49,6 +49,9 @@ vi.mock('koishi', () => {
     default: vi.fn(function defaultValue() {
       return this
     }),
+    description: vi.fn(function descriptionValue() {
+      return this
+    }),
     max: vi.fn(function maxValue() {
       return this
     }),
@@ -61,6 +64,7 @@ vi.mock('koishi', () => {
   return {
     Schema: {
       boolean: createSchema,
+      const: createSchema,
       number: createSchema,
       object: createSchema,
       string: createSchema,

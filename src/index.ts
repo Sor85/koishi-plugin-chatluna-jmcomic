@@ -18,18 +18,56 @@ export const inject = {
 }
 
 export const Config: Schema<PluginConfig> = Schema.object({
-  enableTools: Schema.boolean().default(defaultConfig.enableTools),
-  defaultFormat: Schema.union(['pdf', 'zip'] as const).default(defaultConfig.defaultFormat),
-  fileMethod: Schema.union(['buffer', 'file'] as const).default(defaultConfig.fileMethod),
-  password: Schema.string(),
-  fileName: Schema.string().default(defaultConfig.fileName),
-  retryCount: Schema.number().min(1).max(10).default(defaultConfig.retryCount),
-  concurrentDownloadLimit: Schema.number().min(1).max(20).default(defaultConfig.concurrentDownloadLimit),
-  concurrentDecodeLimit: Schema.number().min(1).max(20).default(defaultConfig.concurrentDecodeLimit),
-  concurrentTaskLimit: Schema.number().min(1).max(5).default(defaultConfig.concurrentTaskLimit),
-  zipLevel: Schema.number().min(0).max(9).default(defaultConfig.zipLevel),
-  cache: Schema.boolean().default(defaultConfig.cache),
-  debug: Schema.boolean().default(defaultConfig.debug)
+  enableTools: Schema.boolean()
+    .description('是否向 ChatLuna 注册 JMComic 搜索、详情和下载工具。')
+    .default(defaultConfig.enableTools),
+  defaultFormat: Schema.union([
+    Schema.const('pdf').description('PDF 文件'),
+    Schema.const('zip').description('ZIP 压缩包')
+  ])
+    .description('没有在工具调用中指定格式时使用的默认导出格式。')
+    .default(defaultConfig.defaultFormat),
+  fileMethod: Schema.union([
+    Schema.const('buffer').description('通过消息缓冲发送文件'),
+    Schema.const('file').description('通过本地文件路径发送文件')
+  ])
+    .description('发送下载结果时使用的文件传输方式。')
+    .default(defaultConfig.fileMethod),
+  password: Schema.string().description('ZIP 默认密码；留空则不加密，PDF 不支持密码。'),
+  fileName: Schema.string()
+    .description('导出文件名模板，可使用 {{name}} 和 {{id}}。')
+    .default(defaultConfig.fileName),
+  retryCount: Schema.number()
+    .description('JMComic API 和图片下载失败时的重试次数。')
+    .min(1)
+    .max(10)
+    .default(defaultConfig.retryCount),
+  concurrentDownloadLimit: Schema.number()
+    .description('单个下载任务内同时下载图片的最大数量。')
+    .min(1)
+    .max(20)
+    .default(defaultConfig.concurrentDownloadLimit),
+  concurrentDecodeLimit: Schema.number()
+    .description('单个下载任务内同时解密图片的最大数量。')
+    .min(1)
+    .max(20)
+    .default(defaultConfig.concurrentDecodeLimit),
+  concurrentTaskLimit: Schema.number()
+    .description('同时处理的整本下载任务数量。')
+    .min(1)
+    .max(5)
+    .default(defaultConfig.concurrentTaskLimit),
+  zipLevel: Schema.number()
+    .description('ZIP 压缩等级，0 最快但体积较大，9 最慢但体积较小。')
+    .min(0)
+    .max(9)
+    .default(defaultConfig.zipLevel),
+  cache: Schema.boolean()
+    .description('是否保留下载过程中的原图、解密图和导出文件缓存。')
+    .default(defaultConfig.cache),
+  debug: Schema.boolean()
+    .description('是否输出更多调试日志。')
+    .default(defaultConfig.debug)
 })
 
 export function apply(ctx: Context, config: PluginConfig) {
