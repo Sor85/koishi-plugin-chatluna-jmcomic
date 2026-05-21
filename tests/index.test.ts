@@ -173,27 +173,4 @@ describe('apply', () => {
       secondResult
     ])
   })
-
-  it('发送下载结果时提供临时下载地址生成器', async () => {
-    const result: DownloadAlbumResult = {
-      albumId: '123',
-      extension: 'zip',
-      fileName: 'result.zip',
-      filePath: '/tmp/result.zip',
-      title: '标题'
-    }
-    mocks.download.mockResolvedValue(result)
-    mocks.sendDownloadResult.mockResolvedValue(undefined)
-    mocks.cleanup.mockResolvedValue(undefined)
-
-    apply(createContext(), createConfig({ cache: true }))
-
-    await expect(mocks.processor?.({ albumId: '123', format: 'zip' })).resolves.toBe(result)
-    expect(mocks.sendDownloadResult).toHaveBeenCalledWith(
-      undefined,
-      result,
-      expect.objectContaining({ cache: true }),
-      expect.objectContaining({ createDownloadUrl: expect.any(Function) })
-    )
-  })
 })

@@ -13,16 +13,6 @@ import type { JmClient } from '../jm/client'
 import type { DownloadAlbumInput, DownloadAlbumResult } from '../task/downloader'
 import type { TaskQueue } from '../task/queue'
 
-interface DownloadUrlHandle {
-  url: string
-  dispose?: () => void
-}
-
-// 发送下载结果时可注入临时下载地址生成器，供 OneBot 等适配器下载后上传。
-export interface SendDownloadOptions {
-  createDownloadUrl?: (result: DownloadAlbumResult, mime: string) => Promise<DownloadUrlHandle>
-}
-
 const searchSchema = z.object({
   query: z.string().min(1),
   limit: z.number().int().min(1).max(20).optional()
@@ -207,21 +197,9 @@ export class JmTaskStatusTool extends StructuredTool<any, TaskStatusToolInput, a
 export async function sendDownloadResult(
   session: Session | undefined,
   result: DownloadAlbumResult,
-  config: Config,
-  options: SendDownloadOptions = {}
+  config: Config
 ): Promise<void> {
   if (!session) return
-
-  const mime = result.extension === 'pdf' ? 'application/pdf' : 'application/zip'
-  if (config.fileMethod === 'url' || (config.fileMethod === 'buffer' && session.platform === 'onebot' && options.createDownloadUrl)) {
-    const handle = await createRequiredDownloadUrl(options, result, mime)
-    try {
-      await session.send(h.file(handle.url, { title: result.fileName }))
-    } finally {
-      handle.dispose?.()
-    }
-    return
-  }
 
   if (config.fileMethod === 'file') {
     const url = pathToFileURL(result.filePath).href
@@ -230,19 +208,8 @@ export async function sendDownloadResult(
   }
 
   const buffer = await readFile(result.filePath)
+  const mime = result.extension === 'pdf' ? 'application/pdf' : 'application/zip'
   await session.send(h.file(buffer, mime, { title: result.fileName }))
-}
-
-async function createRequiredDownloadUrl(
-  options: SendDownloadOptions,
-  result: DownloadAlbumResult,
-  mime: string
-): Promise<DownloadUrlHandle> {
-  if (!options.createDownloadUrl) {
-    throw new Error('缺少 Koishi HTTP 文件下载地址，请配置 server.selfUrl，或将 fileMethod 改为 buffer/file。')
-  }
-
-  return options.createDownloadUrl(result, mime)
 }
 
 function getSession(parentConfig?: ToolRunnableConfig): Session | undefined {
