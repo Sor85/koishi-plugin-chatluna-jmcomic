@@ -1,25 +1,20 @@
 // JM 移动端客户端测试。
 // 使用假 JmHttp 和本地加密数据验证请求参数与解密逻辑。
 
-import { createCipheriv } from 'node:crypto'
 import type { Logger } from 'koishi'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defaultConfig } from '../../src/config'
-import { JM_APP_DATA_SECRET, JM_APP_TOKEN_SECRET_2 } from '../../src/jm/constants'
+import { JM_APP_TOKEN_SECRET_2 } from '../../src/jm/constants'
 import { createTokenHeaders, md5Hex } from '../../src/jm/crypto'
 import { JmClient } from '../../src/jm/client'
 import type { JmHttp } from '../../src/jm/http'
 import type { JmAlbumJson, JmPhotoJson, JmSearchJson } from '../../src/jm/types'
+import { encryptJmJson } from '../support/jm-crypto'
 
 const timestamp = 1700000000000
 
 function encryptJson(value: unknown) {
-  const key = Buffer.from(md5Hex(`${timestamp}${JM_APP_DATA_SECRET}`))
-  const cipher = createCipheriv('aes-256-ecb', key, null)
-  return Buffer.concat([
-    cipher.update(Buffer.from(JSON.stringify(value), 'utf-8')),
-    cipher.final()
-  ]).toString('base64')
+  return encryptJmJson(value, timestamp)
 }
 
 function createLogger() {

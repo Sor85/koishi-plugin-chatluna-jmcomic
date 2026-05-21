@@ -4,7 +4,12 @@
 import type { HTTP, Logger } from 'koishi'
 import type { Config } from '../config'
 import { JmRequestError } from '../errors'
-import { JM_CLIENT_URL_LIST, JM_IMAGE_URL_LIST } from './constants'
+import { JM_API_DOMAIN_SERVER_LIST, JM_API_DOMAIN_SERVER_SECRET, JM_CLIENT_URL_LIST, JM_IMAGE_URL_LIST } from './constants'
+import { decodeEncryptedJson } from './crypto'
+
+interface JmDomainServerResponse {
+  Server?: string[]
+}
 
 // JM 请求域名类型。
 export type JmRequestKind = 'client' | 'image'
@@ -18,6 +23,8 @@ export interface JmHttpOptions {
 
 // JM HTTP 客户端，封装域名轮换和失败重试。
 export class JmHttp {
+  private updatedClientHosts: string[] | undefined
+
   constructor(private options: JmHttpOptions) {}
 
   // 请求 JM API，并在当前 kind 的域名列表中按配置重试。
@@ -27,7 +34,19 @@ export class JmHttp {
     requestConfig: HTTP.RequestConfig,
     kind: JmRequestKind = 'client'
   ): Promise<T> {
-    const hosts = kind === 'client' ? JM_CLIENT_URL_LIST : JM_IMAGE_URL_LIST
+    return this.requestWithHosts(path, method, requestConfig, kind, false)
+  }
+
+  private async requestWithHosts<T>(
+    path: string,
+    method: HTTP.Method,
+    requestConfig: HTTP.RequestConfig,
+    kind: JmRequestKind,
+    didUpdateDomain: boolean
+  ): Promise<T> {
+    const hosts = kind === 'client'
+      ? this.updatedClientHosts ?? JM_CLIENT_URL_LIST
+      : JM_IMAGE_URL_LIST
     let lastError: unknown
 
     for (const host of hosts) {
@@ -52,7 +71,35 @@ export class JmHttp {
       }
     }
 
+    if (kind === 'client' && !didUpdateDomain) {
+      const latestHosts = await this.fetchLatestClientHosts()
+      if (latestHosts.length > 0) {
+        this.updatedClientHosts = latestHosts
+        return this.requestWithHosts(path, method, requestConfig, kind, true)
+      }
+    }
+
     const reason = lastError instanceof Error ? lastError.message : String(lastError)
     throw new JmRequestError(`JM request failed: ${method} ${path}: ${reason}`)
+  }
+
+  private async fetchLatestClientHosts(): Promise<string[]> {
+    for (const url of JM_API_DOMAIN_SERVER_LIST) {
+      try {
+        const response = await this.options.http<string>('GET', url, { responseType: 'text' })
+        const encoded = typeof response.data === 'string' ? response.data.replace(/^[^\x00-\x7F]+/, '') : ''
+        const data = decodeEncryptedJson<JmDomainServerResponse>(encoded, '', JM_API_DOMAIN_SERVER_SECRET)
+
+        if (Array.isArray(data.Server) && data.Server.length > 0) {
+          return data.Server
+        }
+      } catch (error) {
+        if (this.options.config.debug) {
+          this.options.logger.warn(`JM API domain update failed: ${url}`, error)
+        }
+      }
+    }
+
+    return []
   }
 }
