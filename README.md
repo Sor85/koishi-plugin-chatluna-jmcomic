@@ -17,7 +17,9 @@
 
 ## 配置建议
 
-- 大文件发送失败时，将 `fileMethod` 设置为 `file`。
+- 大文件发送失败时，可将 `fileMethod` 设置为 `file`。
+- Docker 部署且使用 `fileMethod=file` 时，需要把 Koishi 的数据目录也映射给 OneBot/NapCat，并保持容器内路径一致。否则 OneBot/NapCat 读不到 `/koishi/data/...` 下的下载文件，可能返回 `upload_group_file` 的 `1200` 错误。
+- 如果不方便共享目录，保持默认的 `fileMethod=buffer`，它不需要 OneBot/NapCat 访问 Koishi 数据目录。
 - 服务器磁盘空间较小时，保持 `cache=false`，避免长期保留下载缓存。
 - 并发参数不要盲目调高，过高可能导致网络请求失败、内存占用升高或触发站点限制。
 
@@ -25,7 +27,7 @@
 
 - `enableTools`：是否注册 ChatLuna 工具。
 - `defaultFormat`：默认输出格式，可选 `pdf` 或 `zip`。
-- `fileMethod`：文件发送方式，可选 `buffer` 或 `file`。
+- `fileMethod`：文件发送方式，可选 `buffer` 或 `file`。`buffer` 不需要共享目录；`file` 会把本地文件路径交给平台，Docker 下需让 OneBot/NapCat 以相同路径访问 Koishi 数据目录。
 - `password`：ZIP 默认密码；PDF 暂不支持密码。
 - `fileName`：输出文件名模板，默认 `{{name}} ({{id}})`。
 - `retryCount`：网络请求失败后的重试次数。

@@ -52,7 +52,7 @@ describe('Config schema', () => {
     const descriptions: Record<string, string> = {
       enableTools: '是否向 ChatLuna 注册 JMComic 搜索、详情和下载工具。',
       defaultFormat: '没有在工具调用中指定格式时使用的默认导出格式。',
-      fileMethod: '发送下载结果时使用的文件传输方式。',
+      fileMethod: '发送下载结果时使用的文件传输方式；Docker 下使用本地文件路径时，OneBot/NapCat 也必须能访问 Koishi 数据目录。',
       password: 'ZIP 默认密码；留空则不加密，PDF 不支持密码。',
       fileName: '导出文件名模板，可使用 {{name}} 和 {{id}}。',
       retryCount: 'JMComic API 和图片下载失败时的重试次数。',
@@ -73,7 +73,7 @@ describe('Config schema', () => {
     expect(getOption(schema, defaultFormat, 'zip').meta?.description).toBe('ZIP 压缩包')
 
     const fileMethod = getField(schema, 'fileMethod')
-    expect(getOption(schema, fileMethod, 'buffer').meta?.description).toBe('通过消息缓冲发送文件')
-    expect(getOption(schema, fileMethod, 'file').meta?.description).toBe('通过本地文件路径发送文件')
+    expect(getOption(schema, fileMethod, 'buffer').meta?.description).toBe('通过消息缓冲发送文件；不需要共享 Koishi 数据目录。')
+    expect(getOption(schema, fileMethod, 'file').meta?.description).toBe('通过本地文件路径发送文件；Docker 部署时需把 Koishi 数据目录以相同路径映射到 OneBot/NapCat。')
   })
 })

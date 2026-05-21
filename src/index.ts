@@ -25,13 +25,13 @@ export const Config: Schema<PluginConfig> = Schema.object({
     Schema.const('pdf').description('PDF 文件'),
     Schema.const('zip').description('ZIP 压缩包')
   ])
-    .description('没有在工具调用中指定格式时使用的默认导出格式。')
+    .description('默认导出格式')
     .default(defaultConfig.defaultFormat),
   fileMethod: Schema.union([
     Schema.const('buffer').description('通过消息缓冲发送文件'),
     Schema.const('file').description('通过本地文件路径发送文件')
   ])
-    .description('发送下载结果时使用的文件传输方式。')
+    .description('发送下载结果时使用的文件传输方式；Docker 下使用本地文件路径时，OneBot 也必须能访问 Koishi 数据目录。')
     .default(defaultConfig.fileMethod),
   password: Schema.string().description('ZIP 默认密码；留空则不加密，PDF 不支持密码。'),
   fileName: Schema.string()
