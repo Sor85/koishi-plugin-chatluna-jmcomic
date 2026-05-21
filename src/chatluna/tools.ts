@@ -208,8 +208,7 @@ export async function sendDownloadResult(
   }
 
   const buffer = await readFile(result.filePath)
-  const mime = result.extension === 'pdf' ? 'application/pdf' : 'application/zip'
-  await session.send(h.file(buffer, mime, { title: result.fileName }))
+  await session.send(h.file(buffer, result.extension, { title: result.fileName }))
 }
 
 function getSession(parentConfig?: ToolRunnableConfig): Session | undefined {

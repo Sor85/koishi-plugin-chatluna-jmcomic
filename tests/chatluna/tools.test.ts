@@ -277,7 +277,7 @@ describe('sendDownloadResult', () => {
     const element = send.mock.calls[0][0]
     expect(element.type).toBe('file')
     expect(element.attrs.title).toBe('result.pdf')
-    expect(element.attrs.src).toContain('data:application/pdf;base64,')
+    expect(element.attrs.src).toContain('data:pdf;base64,')
   })
 
   it('file 模式发送 file URL 并保留标题', async () => {
