@@ -280,6 +280,50 @@ describe('sendDownloadResult', () => {
     expect(element.attrs.src).toContain('data:application/pdf;base64,')
   })
 
+  it('OneBot 的 buffer 模式优先使用临时下载 URL', async () => {
+    const send = vi.fn()
+    const dispose = vi.fn()
+    const createDownloadUrl = vi.fn(async () => ({
+      url: 'http://koishi.local/chatluna-jmcomic/files/token/result.zip',
+      dispose
+    }))
+
+    await sendDownloadResult({
+      platform: 'onebot',
+      send
+    } as unknown as Session, {
+      albumId: '123',
+      title: '标题',
+      filePath: '/tmp/result.zip',
+      fileName: 'result.zip',
+      extension: 'zip'
+    }, createConfig({ fileMethod: 'buffer' }), { createDownloadUrl })
+
+    expect(createDownloadUrl).toHaveBeenCalledWith(expect.objectContaining({
+      filePath: '/tmp/result.zip',
+      fileName: 'result.zip'
+    }), 'application/zip')
+    expect(dispose).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledTimes(1)
+    const element = send.mock.calls[0][0]
+    expect(element.type).toBe('file')
+    expect(element.attrs.title).toBe('result.zip')
+    expect(element.attrs.src).toBe('http://koishi.local/chatluna-jmcomic/files/token/result.zip')
+  })
+
+  it('url 模式缺少临时下载 URL 时返回明确错误', async () => {
+    await expect(sendDownloadResult({
+      platform: 'onebot',
+      send: vi.fn()
+    } as unknown as Session, {
+      albumId: '123',
+      title: '标题',
+      filePath: '/tmp/result.zip',
+      fileName: 'result.zip',
+      extension: 'zip'
+    }, createConfig({ fileMethod: 'url' }))).rejects.toThrow('Koishi HTTP 文件下载地址')
+  })
+
   it('file 模式发送 file URL 并保留标题', async () => {
     const send = vi.fn()
 

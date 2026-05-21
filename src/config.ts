@@ -2,7 +2,7 @@
 // 这里集中维护默认值，入口文件只负责装配 Koishi Schema。
 
 export type OutputFormat = 'pdf' | 'zip'
-export type FileMethod = 'buffer' | 'file'
+export type FileMethod = 'buffer' | 'url' | 'file'
 
 export interface Config {
   enableTools: boolean

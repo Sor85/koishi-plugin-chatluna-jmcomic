@@ -73,7 +73,8 @@ describe('Config schema', () => {
     expect(getOption(schema, defaultFormat, 'zip').meta?.description).toBe('ZIP 压缩包')
 
     const fileMethod = getField(schema, 'fileMethod')
-    expect(getOption(schema, fileMethod, 'buffer').meta?.description).toBe('通过消息缓冲发送文件')
-    expect(getOption(schema, fileMethod, 'file').meta?.description).toBe('通过本地文件路径发送文件')
+    expect(getOption(schema, fileMethod, 'buffer').meta?.description).toBe('通过消息缓冲发送文件；OneBot 会优先使用临时 HTTP 下载地址。')
+    expect(getOption(schema, fileMethod, 'url').meta?.description).toBe('通过临时 HTTP 下载地址发送文件')
+    expect(getOption(schema, fileMethod, 'file').meta?.description).toBe('通过本地文件路径发送文件，要求机器人端可读取同一路径')
   })
 })

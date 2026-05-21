@@ -17,7 +17,8 @@
 
 ## 配置建议
 
-- 大文件发送失败时，将 `fileMethod` 设置为 `file`。
+- OneBot 发送文件建议配置 Koishi 的 `server.selfUrl`，插件会为下载结果生成临时 HTTP 地址供 OneBot 下载后上传。
+- 如果 OneBot 与 Koishi 共享同一个文件系统，才建议将 `fileMethod` 设置为 `file`。
 - 服务器磁盘空间较小时，保持 `cache=false`，避免长期保留下载缓存。
 - 并发参数不要盲目调高，过高可能导致网络请求失败、内存占用升高或触发站点限制。
 
@@ -25,7 +26,7 @@
 
 - `enableTools`：是否注册 ChatLuna 工具。
 - `defaultFormat`：默认输出格式，可选 `pdf` 或 `zip`。
-- `fileMethod`：文件发送方式，可选 `buffer` 或 `file`。
+- `fileMethod`：文件发送方式，可选 `buffer`、`url` 或 `file`。`buffer` 在 OneBot 下会优先使用临时 HTTP 地址。
 - `password`：ZIP 默认密码；PDF 暂不支持密码。
 - `fileName`：输出文件名模板，默认 `{{name}} ({{id}})`。
 - `retryCount`：网络请求失败后的重试次数。

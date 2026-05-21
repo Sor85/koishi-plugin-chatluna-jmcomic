@@ -1,6 +1,9 @@
 // Koishi 插件入口。
 // 负责配置、JM 服务、下载队列和 ChatLuna 工具注册。
 
+import { randomUUID } from 'node:crypto'
+import { createReadStream } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Context, Schema, type Session } from 'koishi'
 import { registerChatLunaTools, sendDownloadResult } from './chatluna/tools'
@@ -10,11 +13,29 @@ import { JmHttp } from './jm/http'
 import { AlbumDownloader, type DownloadAlbumInput, type DownloadAlbumResult } from './task/downloader'
 import { TaskQueue } from './task/queue'
 
+interface DownloadFileHandle {
+  path: string
+  name: string
+  mime: string
+}
+
+interface FileRouteContext {
+  params: Record<string, string>
+  status: number
+  body: unknown
+  set(name: string, value: string): void
+}
+
+interface KoishiServer {
+  config: { selfUrl?: string }
+  get(path: string, callback: (koaCtx: FileRouteContext) => Promise<void>): unknown
+}
+
 export const name = 'chatluna-jmcomic'
 
 export const inject = {
   required: ['http'],
-  optional: ['chatluna']
+  optional: ['chatluna', 'server']
 }
 
 export const Config: Schema<PluginConfig> = Schema.object({
@@ -28,8 +49,9 @@ export const Config: Schema<PluginConfig> = Schema.object({
     .description('没有在工具调用中指定格式时使用的默认导出格式。')
     .default(defaultConfig.defaultFormat),
   fileMethod: Schema.union([
-    Schema.const('buffer').description('通过消息缓冲发送文件'),
-    Schema.const('file').description('通过本地文件路径发送文件')
+    Schema.const('buffer').description('通过消息缓冲发送文件；OneBot 会优先使用临时 HTTP 下载地址。'),
+    Schema.const('url').description('通过临时 HTTP 下载地址发送文件'),
+    Schema.const('file').description('通过本地文件路径发送文件，要求机器人端可读取同一路径')
   ])
     .description('发送下载结果时使用的文件传输方式。')
     .default(defaultConfig.fileMethod),
@@ -77,6 +99,7 @@ export function apply(ctx: Context, config: PluginConfig) {
   const client = new JmClient(jmHttp, config, logger)
   const downloader = new AlbumDownloader(root, client, config, logger)
   const albumLocks = new Map<string, Promise<void>>()
+  const fileHandles = new Map<string, DownloadFileHandle>()
 
   // 执行单个下载任务，并确保 cleanup 不覆盖原始错误。
   async function processDownloadTask(input: DownloadAlbumInput & { session?: Session }): Promise<DownloadAlbumResult> {
@@ -86,7 +109,9 @@ export function apply(ctx: Context, config: PluginConfig) {
 
     try {
       result = await downloader.download(input)
-      await sendDownloadResult(input.session, result, config)
+      await sendDownloadResult(input.session, result, config, {
+        createDownloadUrl: createDownloadUrl()
+      })
     } catch (error) {
       originalError = error
       hasOriginalError = true
@@ -129,6 +154,25 @@ export function apply(ctx: Context, config: PluginConfig) {
     logger.info('chatluna-jmcomic loaded')
   }
 
+  ctx.inject(['server'], (injectedCtx) => {
+    const server = (injectedCtx as Context & { server: KoishiServer }).server
+    server.get('/chatluna-jmcomic/files/:token/:name', async (koaCtx) => {
+      const token = koaCtx.params.token
+      const handle = fileHandles.get(token)
+      if (!handle) {
+        koaCtx.status = 404
+        koaCtx.body = 'Not found'
+        return
+      }
+
+      const info = await stat(handle.path)
+      koaCtx.set('Content-Type', handle.mime)
+      koaCtx.set('Content-Length', String(info.size))
+      koaCtx.set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(handle.name)}`)
+      koaCtx.body = createReadStream(handle.path)
+    })
+  })
+
   if (!config.enableTools) return
 
   ctx.inject(['chatluna'], (injectedCtx) => {
@@ -143,4 +187,31 @@ export function apply(ctx: Context, config: PluginConfig) {
       for (const dispose of disposers) dispose()
     })
   })
+
+  function createDownloadUrl() {
+    return async (result: DownloadAlbumResult, mime: string) => {
+      const server = (ctx as Context & { server?: KoishiServer }).server
+      const selfUrl = server?.config?.selfUrl?.replace(/\/$/, '')
+      if (!selfUrl) {
+        throw new Error('缺少 Koishi HTTP 文件下载地址，请配置 server.selfUrl，或将 fileMethod 改为 buffer/file。')
+      }
+
+      const token = randomUUID()
+      fileHandles.set(token, {
+        path: result.filePath,
+        name: result.fileName,
+        mime
+      })
+
+      const dispose = () => fileHandles.delete(token)
+      const timer = setTimeout(dispose, 10 * 60 * 1000)
+      return {
+        url: `${selfUrl}/chatluna-jmcomic/files/${token}/${encodeURIComponent(result.fileName)}`,
+        dispose: () => {
+          clearTimeout(timer)
+          dispose()
+        }
+      }
+    }
+  }
 }
