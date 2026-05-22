@@ -72,7 +72,7 @@ describe('Config schema', () => {
       defaultFormat: '没有在工具调用中指定格式时使用的默认导出格式',
       fileMethod: '发送下载结果时使用的文件传输方式；选择“通过本地文件路径发送文件”时，如果 Koishi 运行在 Docker 环境中，需要将 Koishi 的数据目录以相同路径挂载到 OneBot 容器中，确保 OneBot 能够访问到对应文件',
       publicBaseUrl: 'HTTP(S) 文件链接的公开基础地址，留空时使用 Koishi server.selfUrl',
-      password: 'ZIP 默认密码；留空则不加密，PDF 不支持密码',
+      password: 'PDF 和 ZIP 默认密码；留空则不加密',
       fileName: '导出文件名模板，可使用 {{name}} 和 {{id}}',
       retryCount: 'JMComic API 和图片下载失败时的重试次数',
       concurrentDownloadLimit: '单个下载任务内同时下载图片的最大数量',

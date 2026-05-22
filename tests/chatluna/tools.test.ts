@@ -198,18 +198,35 @@ describe('JmSearchTool', () => {
 })
 
 describe('JmDownloadTool', () => {
-  it('PDF 带密码时返回失败且不入队', async () => {
-    const add = vi.fn()
+  it('PDF 带密码时正常入队', async () => {
+    const add = vi.fn(() => ({
+      taskId: 10,
+      pendingAhead: 0,
+      queuePosition: 1
+    }))
     const tool = new JmDownloadTool({ add } as never, createConfig({ defaultFormat: 'pdf' }))
 
     const result = parseToolResult(await tool.invoke({ albumId: '123', format: 'pdf', password: 'secret' }))
 
-    expect(result).toEqual({ ok: false, error: 'PDF 第一版不支持密码，请改用 ZIP' })
-    expect(add).not.toHaveBeenCalled()
+    expect(add).toHaveBeenCalledWith({
+      albumId: '123',
+      format: 'pdf',
+      password: 'secret',
+      session: undefined
+    })
+    expect(result).toMatchObject({
+      ok: true,
+      taskId: 10,
+      status: 'pending'
+    })
   })
 
-  it('PDF 使用默认密码时也返回失败且不入队', async () => {
-    const add = vi.fn()
+  it('PDF 使用默认密码时正常入队', async () => {
+    const add = vi.fn(() => ({
+      taskId: 11,
+      pendingAhead: 0,
+      queuePosition: 1
+    }))
     const tool = new JmDownloadTool(
       { add } as never,
       createConfig({ defaultFormat: 'pdf', password: 'default-password' })
@@ -217,8 +234,17 @@ describe('JmDownloadTool', () => {
 
     const result = parseToolResult(await tool.invoke({ albumId: '123' }))
 
-    expect(result).toEqual({ ok: false, error: 'PDF 第一版不支持密码，请改用 ZIP' })
-    expect(add).not.toHaveBeenCalled()
+    expect(add).toHaveBeenCalledWith({
+      albumId: '123',
+      format: 'pdf',
+      password: 'default-password',
+      session: undefined
+    })
+    expect(result).toMatchObject({
+      ok: true,
+      taskId: 11,
+      status: 'pending'
+    })
   })
 
   it('正常下载入队时带上会话、默认格式和默认密码', async () => {

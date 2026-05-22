@@ -45,10 +45,6 @@ export class AlbumDownloader {
     if (!/^\d+$/.test(input.albumId)) {
       throw new InvalidInputError('albumId 必须是数字')
     }
-    if (input.format === 'pdf' && input.password) {
-      throw new InvalidInputError('PDF 第一版不支持密码，请改用 ZIP')
-    }
-
     const album = await this.client.getAlbumById(input.albumId)
     this.validateAlbum(album)
 
@@ -60,7 +56,7 @@ export class AlbumDownloader {
 
     const outputBaseName = formatOutputName(this.config.fileName, album.name, album.id)
     const filePath = input.format === 'pdf'
-      ? await this.buildPdf(album, albumDir, outputDir, outputBaseName)
+      ? await this.buildPdf(album, albumDir, outputDir, outputBaseName, input.password)
       : await this.buildZip(album, albumDir, outputDir, outputBaseName, input.password)
     const now = new Date()
     await utimes(albumDir, now, now)
@@ -160,11 +156,12 @@ export class AlbumDownloader {
     album: JmAlbumEntity,
     albumDir: string,
     outputDir: string,
-    outputBaseName: string
+    outputBaseName: string,
+    password?: string
   ): Promise<string> {
     const imagePaths = await this.listDecodedImages(album, albumDir)
     const outputPath = join(outputDir, `${outputBaseName}.pdf`)
-    await createPdfFromImages(imagePaths, outputPath)
+    await createPdfFromImages(imagePaths, outputPath, password)
     return outputPath
   }
 

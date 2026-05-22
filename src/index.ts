@@ -55,7 +55,7 @@ export const Config: Schema<PluginConfig> = Schema.object({
     .description('发送下载结果时使用的文件传输方式；选择“通过本地文件路径发送文件”时，如果 Koishi 运行在 Docker 环境中，需要将 Koishi 的数据目录以相同路径挂载到 OneBot 容器中，确保 OneBot 能够访问到对应文件')
     .default(defaultConfig.fileMethod),
   publicBaseUrl: Schema.string().description('HTTP(S) 文件链接的公开基础地址，留空时使用 Koishi server.selfUrl'),
-  password: Schema.string().description('ZIP 默认密码；留空则不加密，PDF 不支持密码'),
+  password: Schema.string().description('PDF 和 ZIP 默认密码；留空则不加密'),
   fileName: Schema.string()
     .description('导出文件名模板，可使用 {{name}} 和 {{id}}')
     .default(defaultConfig.fileName),

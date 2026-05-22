@@ -1,7 +1,7 @@
 // 整本下载编排测试。
 // 使用 fake JM 客户端和本地小图片验证下载、导出与清理流程。
 
-import { access, mkdir, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { Logger } from 'koishi'
 import sharp from 'sharp'
@@ -79,14 +79,17 @@ describe('AlbumDownloader', () => {
       .rejects.toThrow('albumId 必须是数字')
   })
 
-  it('rejects pdf password', async () => {
+  it('creates a non-empty password pdf', async () => {
     const data = toArrayBuffer(await createImageBuffer())
     const client = createClient(createAlbum([createPhoto('123', ['1.png'])]), data)
     const downloader = createDownloader(client)
 
-    await expect(downloader.download({ albumId: '123', format: 'pdf', password: 'secret' }))
-      .rejects.toThrow(InvalidInputError)
-    expect(client.getAlbumById).not.toHaveBeenCalled()
+    const result = await downloader.download({ albumId: '123', format: 'pdf', password: 'secret' })
+
+    expect(result.fileName).toBe('测试本子-123.pdf')
+    expect(result.extension).toBe('pdf')
+    expect((await stat(result.filePath)).size).toBeGreaterThan(0)
+    expect((await readFile(result.filePath)).toString('latin1')).toContain('/Encrypt')
   })
 
   it('downloads a single chapter and creates a non-empty pdf', async () => {

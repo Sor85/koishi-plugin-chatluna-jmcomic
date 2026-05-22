@@ -11,8 +11,7 @@
 ## 说明
 
 - 插件为纯 Koishi 实现，不需要额外部署 Python 后端。
-- ZIP 支持可选密码。
-- PDF 第一版不支持密码。
+- PDF 和 ZIP 均支持可选密码。
 - 下载默认通过任务队列处理，适合避免长时间任务阻塞会话。
 - `fileMethod=url` 时，`jmcomic_download` 会返回短数字任务 ID，AI 需要继续调用 `jmcomic_task_status` 等待结果；状态工具默认最多等待 3 分钟，完成后返回 `fileUrl`。
 

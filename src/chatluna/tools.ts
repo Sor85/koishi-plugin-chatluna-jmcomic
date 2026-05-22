@@ -169,9 +169,6 @@ export class JmDownloadTool extends StructuredTool<any, DownloadToolInput, any, 
   ): Promise<string> {
     const format = input.format ?? this.config.defaultFormat
     const password = input.password ?? this.config.password
-    if (format === 'pdf' && password) {
-      return JSON.stringify({ ok: false, error: 'PDF 第一版不支持密码，请改用 ZIP' })
-    }
 
     const session = getSession(parentConfig)
     const added = this.queue.add({
