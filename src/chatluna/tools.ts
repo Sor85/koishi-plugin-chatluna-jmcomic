@@ -29,13 +29,16 @@ const downloadSchema = z.object({
 })
 
 const taskStatusSchema = z.object({
-  taskId: z.string().min(1)
+  taskId: z.coerce.number().int().min(1),
+  waitMs: z.number().int().min(0).max(600000).optional()
 })
 
 type SearchToolInput = z.infer<typeof searchSchema>
 type InfoToolInput = z.infer<typeof infoSchema>
 type DownloadToolInput = z.infer<typeof downloadSchema>
 type TaskStatusToolInput = z.infer<typeof taskStatusSchema>
+
+const defaultTaskStatusWaitMs = 3 * 60 * 1000
 
 // ChatLuna 工具注销函数。
 export type ToolDispose = () => void
@@ -129,7 +132,7 @@ export class JmInfoTool extends StructuredTool<any, InfoToolInput, any, string> 
 // 把 JMComic 下载任务加入队列并返回任务信息。
 export class JmDownloadTool extends StructuredTool<any, DownloadToolInput, any, string> {
   name = 'jmcomic_download'
-  description = '将 JMComic 本子下载为 PDF 或 ZIP，任务完成后会发送文件。'
+  description = '将 JMComic 本子下载为 PDF 或 ZIP，任务完成后按配置发送文件或生成链接。'
   schema = downloadSchema
 
   constructor(
@@ -164,7 +167,9 @@ export class JmDownloadTool extends StructuredTool<any, DownloadToolInput, any, 
       status: 'pending',
       pendingAhead: added.pendingAhead,
       queuePosition: added.queuePosition,
-      message: '下载任务已加入队列，完成后会自动发送文件。'
+      message: this.config.fileMethod === 'url'
+        ? 'Task submitted. MUST call jmcomic_task_status with this numeric taskId to wait for the final fileUrl (default wait: 3 minutes).'
+        : '下载任务已加入队列，完成后会自动发送文件。'
     })
   }
 }
@@ -180,7 +185,7 @@ export class JmTaskStatusTool extends StructuredTool<any, TaskStatusToolInput, a
   }
 
   protected async _call(input: TaskStatusToolInput): Promise<string> {
-    const task = this.queue.get(input.taskId)
+    const task = await this.queue.waitForTask(input.taskId, input.waitMs ?? defaultTaskStatusWaitMs)
     if (!task) return JSON.stringify({ ok: false, error: '任务不存在' })
 
     return JSON.stringify({
@@ -188,6 +193,7 @@ export class JmTaskStatusTool extends StructuredTool<any, TaskStatusToolInput, a
       taskId: task.id,
       status: task.status,
       fileName: task.result?.fileName ?? null,
+      fileUrl: task.result?.fileUrl ?? null,
       error: task.error ?? null
     })
   }
@@ -200,6 +206,7 @@ export async function sendDownloadResult(
   config: Config
 ): Promise<void> {
   if (!session) return
+  if (config.fileMethod === 'url') return
 
   if (config.fileMethod === 'file') {
     const url = pathToFileURL(result.filePath).href

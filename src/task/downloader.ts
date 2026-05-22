@@ -1,7 +1,7 @@
 // 整本下载编排服务。
 // 它把 JM 客户端、图片解密、PDF/ZIP 导出和缓存清理串成一个任务。
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, stat, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Logger } from 'koishi'
 import { createPdfFromImages } from '../artifact/pdf'
@@ -28,6 +28,7 @@ export interface DownloadAlbumResult {
   filePath: string
   fileName: string
   extension: 'pdf' | 'zip'
+  fileUrl?: string
 }
 
 // 整本下载编排器，负责下载图片、解密图片并生成目标文件。
@@ -61,6 +62,8 @@ export class AlbumDownloader {
     const filePath = input.format === 'pdf'
       ? await this.buildPdf(album, albumDir, outputDir, outputBaseName)
       : await this.buildZip(album, albumDir, outputDir, outputBaseName, input.password)
+    const now = new Date()
+    await utimes(albumDir, now, now)
 
     return {
       albumId: album.id,
@@ -75,6 +78,26 @@ export class AlbumDownloader {
   async cleanup(albumId: string): Promise<void> {
     if (!this.config.cache) {
       await removeDirIfExists(join(this.root, 'album', albumId))
+    }
+  }
+
+  // 清理超过保留时间的下载缓存目录。
+  async cleanupExpired(now = new Date()): Promise<void> {
+    const albumRoot = join(this.root, 'album')
+    let entries: string[]
+    try {
+      entries = await readdir(albumRoot)
+    } catch {
+      return
+    }
+
+    const expiresBefore = now.getTime() - this.config.fileExpireHours * 60 * 60 * 1000
+    for (const entry of entries) {
+      const albumDir = join(albumRoot, entry)
+      const stats = await stat(albumDir)
+      if (stats.isDirectory() && stats.mtime.getTime() <= expiresBefore) {
+        await removeDirIfExists(albumDir)
+      }
     }
   }
 

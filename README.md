@@ -14,20 +14,23 @@
 - ZIP 支持可选密码。
 - PDF 第一版不支持密码。
 - 下载默认通过任务队列处理，适合避免长时间任务阻塞会话。
+- `fileMethod=url` 时，`jmcomic_download` 会返回短数字任务 ID，AI 需要继续调用 `jmcomic_task_status` 等待结果；状态工具默认最多等待 3 分钟，完成后返回 `fileUrl`。
 
 ## 配置建议
 
+- 需要让 AI 发下载链接时，将 `fileMethod` 设置为 `url`，并配置 `publicBaseUrl` 或 Koishi 的 `server.selfUrl`。
 - 大文件发送失败时，可将 `fileMethod` 设置为 `file`。
 - Docker 部署且使用 `fileMethod=file` 时，需要把 Koishi 的数据目录也映射给 OneBot/NapCat，并保持容器内路径一致。否则 OneBot/NapCat 读不到 `/koishi/data/...` 下的下载文件，可能返回 `upload_group_file` 的 `1200` 错误。
 - 如果不方便共享目录，保持默认的 `fileMethod=buffer`，它不需要 OneBot/NapCat 访问 Koishi 数据目录。
-- 服务器磁盘空间较小时，保持 `cache=false`，避免长期保留下载缓存。
+- 默认会保留缓存，并按 `fileExpireHours` 自动清理过期下载文件。服务器磁盘空间较小时，可缩短 `fileExpireHours` 或关闭 `cache`。
 - 并发参数不要盲目调高，过高可能导致网络请求失败、内存占用升高或触发站点限制。
 
 ## 配置项
 
 - `enableTools`：是否注册 ChatLuna 工具。
 - `defaultFormat`：默认输出格式，可选 `pdf` 或 `zip`。
-- `fileMethod`：文件发送方式，可选 `buffer` 或 `file`。`buffer` 不需要共享目录；`file` 会把本地文件路径交给平台，Docker 下需让 OneBot/NapCat 以相同路径访问 Koishi 数据目录。
+- `fileMethod`：文件发送方式，可选 `buffer`、`file` 或 `url`。`buffer` 不需要共享目录；`file` 会把本地文件路径交给平台；`url` 会生成 HTTP(S) 文件链接并返回给 AI。
+- `publicBaseUrl`：HTTP(S) 文件链接的公开基础地址；留空时使用 Koishi 的 `server.selfUrl`。
 - `password`：ZIP 默认密码；PDF 暂不支持密码。
 - `fileName`：输出文件名模板，默认 `{{name}} ({{id}})`。
 - `retryCount`：网络请求失败后的重试次数。
@@ -35,5 +38,6 @@
 - `concurrentDecodeLimit`：图片解码并发数。
 - `concurrentTaskLimit`：下载任务队列并发数。
 - `zipLevel`：ZIP 压缩等级，范围 `0` 到 `9`。
-- `cache`：是否保留下载缓存。
+- `cache`：是否保留下载缓存，默认开启。
+- `fileExpireHours`：下载文件和缓存的保留小时数，超过后自动清理。
 - `debug`：是否输出调试日志。

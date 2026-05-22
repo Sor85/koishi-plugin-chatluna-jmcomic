@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { Context, Schema, type Session } from 'koishi'
 import { registerChatLunaTools, sendDownloadResult } from './chatluna/tools'
 import { Config as PluginConfig, defaultConfig } from './config'
+import { FileLinkService } from './file-service'
 import { JmClient } from './jm/client'
 import { JmHttp } from './jm/http'
 import { AlbumDownloader, type DownloadAlbumInput, type DownloadAlbumResult } from './task/downloader'
@@ -14,7 +15,7 @@ export const name = 'chatluna-jmcomic'
 
 export const inject = {
   required: ['http'],
-  optional: ['chatluna']
+  optional: ['chatluna', 'server']
 }
 
 export const Config: Schema<PluginConfig> = Schema.object({
@@ -25,14 +26,16 @@ export const Config: Schema<PluginConfig> = Schema.object({
     Schema.const('pdf').description('PDF 文件'),
     Schema.const('zip').description('ZIP 压缩包')
   ])
-    .description('默认导出格式')
+    .description('没有在工具调用中指定格式时使用的默认导出格式。')
     .default(defaultConfig.defaultFormat),
   fileMethod: Schema.union([
-    Schema.const('buffer').description('通过消息缓冲发送文件'),
-    Schema.const('file').description('通过本地文件路径发送文件')
+    Schema.const('buffer').description('通过消息缓冲发送文件；不需要共享 Koishi 数据目录。'),
+    Schema.const('file').description('通过本地文件路径发送文件；Docker 部署时需把 Koishi 数据目录以相同路径映射到 OneBot/NapCat。'),
+    Schema.const('url').description('生成 HTTP(S) 文件链接并返回给 AI，不主动发送文件。')
   ])
-    .description('发送下载结果时使用的文件传输方式；Docker 下使用本地文件路径时，OneBot 也必须能访问 Koishi 数据目录。')
+    .description('发送下载结果时使用的文件传输方式；URL 模式会生成 HTTP(S) 下载链接返回给 AI。')
     .default(defaultConfig.fileMethod),
+  publicBaseUrl: Schema.string().description('HTTP(S) 文件链接的公开基础地址，留空时使用 Koishi server.selfUrl。'),
   password: Schema.string().description('ZIP 默认密码；留空则不加密，PDF 不支持密码。'),
   fileName: Schema.string()
     .description('导出文件名模板，可使用 {{name}} 和 {{id}}。')
@@ -63,8 +66,13 @@ export const Config: Schema<PluginConfig> = Schema.object({
     .max(9)
     .default(defaultConfig.zipLevel),
   cache: Schema.boolean()
-    .description('是否保留下载过程中的原图、解密图和导出文件缓存。')
+    .description('是否保留下载过程中的原图、解密图和导出文件缓存；缓存会按文件过期时间自动清理。')
     .default(defaultConfig.cache),
+  fileExpireHours: Schema.number()
+    .description('下载文件和缓存的保留小时数，超过后会自动清理。')
+    .min(1)
+    .max(720)
+    .default(defaultConfig.fileExpireHours),
   debug: Schema.boolean()
     .description('是否输出更多调试日志。')
     .default(defaultConfig.debug)
@@ -76,7 +84,18 @@ export function apply(ctx: Context, config: PluginConfig) {
   const jmHttp = new JmHttp({ http: ctx.http, logger, config })
   const client = new JmClient(jmHttp, config, logger)
   const downloader = new AlbumDownloader(root, client, config, logger)
+  const fileService = config.fileMethod === 'url'
+    ? new FileLinkService(ctx, config, logger)
+    : undefined
   const albumLocks = new Map<string, Promise<void>>()
+
+  fileService?.register()
+
+  const cleanupTimer = setInterval(() => {
+    void pruneExpiredArtifacts()
+  }, 60 * 60 * 1000)
+  cleanupTimer.unref?.()
+  ctx.on('dispose', () => clearInterval(cleanupTimer))
 
   // 执行单个下载任务，并确保 cleanup 不覆盖原始错误。
   async function processDownloadTask(input: DownloadAlbumInput & { session?: Session }): Promise<DownloadAlbumResult> {
@@ -86,14 +105,18 @@ export function apply(ctx: Context, config: PluginConfig) {
 
     try {
       result = await downloader.download(input)
-      await sendDownloadResult(input.session, result, config)
+      if (config.fileMethod === 'url') {
+        result.fileUrl = fileService?.create(result)
+      } else {
+        await sendDownloadResult(input.session, result, config)
+      }
     } catch (error) {
       originalError = error
       hasOriginalError = true
     } finally {
       if (!config.cache) {
         try {
-          await downloader.cleanup(result?.albumId ?? input.albumId)
+          if (config.fileMethod !== 'url') await downloader.cleanup(result?.albumId ?? input.albumId)
         } catch (cleanupError) {
           if (!hasOriginalError) throw cleanupError
           logger.warn('JMComic cleanup failed after task error', cleanupError)
@@ -101,8 +124,18 @@ export function apply(ctx: Context, config: PluginConfig) {
       }
     }
 
+    await pruneExpiredArtifacts()
     if (hasOriginalError) throw originalError
     return result as DownloadAlbumResult
+  }
+
+  async function pruneExpiredArtifacts(): Promise<void> {
+    try {
+      await downloader.cleanupExpired()
+      fileService?.pruneExpired()
+    } catch (error) {
+      logger.warn('JMComic expired cache cleanup failed', error)
+    }
   }
 
   const queue = new TaskQueue<DownloadAlbumInput & { session?: Session }, DownloadAlbumResult>(async (input) => {

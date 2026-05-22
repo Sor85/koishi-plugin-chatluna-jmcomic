@@ -13,6 +13,13 @@ function deferred<T>() {
 }
 
 describe('TaskQueue', () => {
+  it('uses short numeric task ids', () => {
+    const queue = new TaskQueue<string, string>(async (input) => input, 1)
+
+    expect(queue.add('a').taskId).toBe(1)
+    expect(queue.add('b').taskId).toBe(2)
+  })
+
   it('runs tasks and stores completed result', async () => {
     const queue = new TaskQueue<string, string>(async (input) => `${input}-done`, 1)
     const result = queue.add('a')
@@ -86,7 +93,7 @@ describe('TaskQueue', () => {
     const tasks = queue.list()
 
     tasks.push({
-      id: 'external',
+      id: 999,
       input: 'b',
       status: 'pending',
       createdAt: new Date().toISOString()
@@ -101,5 +108,40 @@ describe('TaskQueue', () => {
     for (const concurrency of [0, -1, Number.NaN, 1.5, Infinity]) {
       expect(() => new TaskQueue<string, string>(async (input) => input, concurrency)).toThrow(RangeError)
     }
+  })
+
+  it('waits for one task to finish', async () => {
+    const release = deferred<void>()
+    const queue = new TaskQueue<string, string>(async (input) => {
+      await release.promise
+      return `${input}-done`
+    }, 1)
+    const result = queue.add('a')
+    const waiting = queue.waitForTask(result.taskId, 1000)
+
+    release.resolve()
+
+    await expect(waiting).resolves.toMatchObject({
+      id: result.taskId,
+      status: 'completed',
+      result: 'a-done'
+    })
+  })
+
+  it('returns current task when single task wait times out', async () => {
+    const release = deferred<void>()
+    const queue = new TaskQueue<string, string>(async (input) => {
+      await release.promise
+      return input
+    }, 1)
+    const result = queue.add('a')
+
+    await expect(queue.waitForTask(result.taskId, 1)).resolves.toMatchObject({
+      id: result.taskId,
+      status: 'processing'
+    })
+
+    release.resolve()
+    await queue.waitForIdle()
   })
 })

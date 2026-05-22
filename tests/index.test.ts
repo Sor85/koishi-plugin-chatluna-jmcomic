@@ -16,7 +16,11 @@ function deferred<T>() {
 
 const mocks = vi.hoisted(() => ({
   cleanup: vi.fn(),
+  cleanupExpired: vi.fn(),
   download: vi.fn(),
+  fileServiceCreate: vi.fn(),
+  fileServicePrune: vi.fn(),
+  fileServiceRegister: vi.fn(),
   logger: {
     info: vi.fn(),
     warn: vi.fn()
@@ -28,6 +32,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../src/task/downloader', () => ({
   AlbumDownloader: vi.fn(() => ({
     cleanup: mocks.cleanup,
+    cleanupExpired: mocks.cleanupExpired,
     download: mocks.download
   }))
 }))
@@ -42,6 +47,14 @@ vi.mock('../src/task/queue', () => ({
 vi.mock('../src/chatluna/tools', () => ({
   registerChatLunaTools: vi.fn(),
   sendDownloadResult: mocks.sendDownloadResult
+}))
+
+vi.mock('../src/file-service', () => ({
+  FileLinkService: vi.fn(() => ({
+    create: mocks.fileServiceCreate,
+    pruneExpired: mocks.fileServicePrune,
+    register: mocks.fileServiceRegister
+  }))
 }))
 
 vi.mock('koishi', () => {
@@ -84,13 +97,18 @@ function createContext(): Context {
     baseDir: '/tmp',
     http: vi.fn(),
     inject: vi.fn(),
-    logger: vi.fn(() => mocks.logger as unknown as Logger)
+    logger: vi.fn(() => mocks.logger as unknown as Logger),
+    on: vi.fn()
   } as unknown as Context
 }
 
 afterEach(() => {
   mocks.cleanup.mockReset()
+  mocks.cleanupExpired.mockReset()
   mocks.download.mockReset()
+  mocks.fileServiceCreate.mockReset()
+  mocks.fileServicePrune.mockReset()
+  mocks.fileServiceRegister.mockReset()
   mocks.logger.info.mockReset()
   mocks.logger.warn.mockReset()
   mocks.processor = undefined
@@ -112,7 +130,7 @@ describe('apply', () => {
     mocks.sendDownloadResult.mockRejectedValue(originalError)
     mocks.cleanup.mockRejectedValue(cleanupError)
 
-    apply(createContext(), createConfig())
+    apply(createContext(), createConfig({ cache: false }))
 
     await expect(mocks.processor?.({
       albumId: '123',
@@ -151,7 +169,7 @@ describe('apply', () => {
       .mockReturnValueOnce(firstCleanup.promise)
       .mockResolvedValueOnce(undefined)
 
-    apply(createContext(), createConfig())
+    apply(createContext(), createConfig({ cache: false }))
 
     const firstTask = mocks.processor?.({ albumId: '123', format: 'pdf' })
     const secondTask = mocks.processor?.({ albumId: '123', format: 'zip' })
@@ -172,5 +190,34 @@ describe('apply', () => {
       firstResult,
       secondResult
     ])
+  })
+
+  it('url 模式生成文件链接且不立即清理本子目录', async () => {
+    const result: DownloadAlbumResult = {
+      albumId: '123',
+      extension: 'zip',
+      fileName: 'result.zip',
+      filePath: '/tmp/result.zip',
+      title: '标题'
+    }
+    mocks.download.mockResolvedValue(result)
+    mocks.fileServiceCreate.mockReturnValue('https://example.com/files/token')
+
+    apply(createContext(), createConfig({
+      fileMethod: 'url',
+      publicBaseUrl: 'https://example.com',
+      cache: false
+    }))
+
+    await expect(mocks.processor?.({
+      albumId: '123',
+      format: 'zip'
+    })).resolves.toEqual({
+      ...result,
+      fileUrl: 'https://example.com/files/token'
+    })
+    expect(mocks.fileServiceCreate).toHaveBeenCalledWith(result)
+    expect(mocks.sendDownloadResult).not.toHaveBeenCalled()
+    expect(mocks.cleanup).not.toHaveBeenCalled()
   })
 })

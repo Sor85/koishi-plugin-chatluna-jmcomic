@@ -184,7 +184,7 @@ describe('JmDownloadTool', () => {
   it('正常下载入队时带上会话、默认格式和默认密码', async () => {
     const session = { send: vi.fn() } as unknown as Session
     const add = vi.fn(() => ({
-      taskId: 'task-1',
+      taskId: 1,
       pendingAhead: 2,
       queuePosition: 3
     }))
@@ -206,19 +206,40 @@ describe('JmDownloadTool', () => {
     })
     expect(result).toMatchObject({
       ok: true,
-      taskId: 'task-1',
+      taskId: 1,
       status: 'pending',
       pendingAhead: 2,
       queuePosition: 3
     })
     expect(result.message).toEqual(expect.any(String))
   })
+
+  it('URL 模式入队后提示 AI 查询任务状态', async () => {
+    const add = vi.fn(() => ({
+      taskId: 2,
+      pendingAhead: 0,
+      queuePosition: 1
+    }))
+    const tool = new JmDownloadTool(
+      { add } as unknown as TaskQueue<DownloadAlbumInput & { session?: Session }, DownloadAlbumResult>,
+      createConfig({ fileMethod: 'url' })
+    )
+
+    const result = parseToolResult(await tool.invoke({ albumId: '456' }))
+
+    expect(result).toMatchObject({
+      ok: true,
+      taskId: 2,
+      status: 'pending'
+    })
+    expect(result.message).toBe('Task submitted. MUST call jmcomic_task_status with this numeric taskId to wait for the final fileUrl (default wait: 3 minutes).')
+  })
 })
 
 describe('JmTaskStatusTool', () => {
-  it('返回存在任务的状态 JSON', async () => {
-    const get = vi.fn(() => ({
-      id: 'task-1',
+  it('等待任务完成后返回状态 JSON', async () => {
+    const waitForTask = vi.fn(async () => ({
+      id: 1,
       input: { albumId: '123', format: 'pdf' },
       status: 'completed',
       createdAt: '2026-05-19T00:00:00.000Z',
@@ -227,30 +248,53 @@ describe('JmTaskStatusTool', () => {
         title: '标题',
         filePath: '/tmp/a.pdf',
         fileName: '标题.pdf',
-        extension: 'pdf'
+        extension: 'pdf',
+        fileUrl: 'https://example.com/files/task-1'
       }
     }))
-    const tool = new JmTaskStatusTool({ get } as never)
+    const tool = new JmTaskStatusTool({ waitForTask } as never)
 
-    const result = parseToolResult(await tool.invoke({ taskId: 'task-1' }))
+    const result = parseToolResult(await tool.invoke({ taskId: 1 }))
 
-    expect(get).toHaveBeenCalledWith('task-1')
+    expect(waitForTask).toHaveBeenCalledWith(1, 180000)
     expect(result).toEqual({
       ok: true,
-      taskId: 'task-1',
+      taskId: 1,
       status: 'completed',
       fileName: '标题.pdf',
+      fileUrl: 'https://example.com/files/task-1',
       error: null
     })
   })
 
   it('任务不存在时返回错误 JSON', async () => {
-    const get = vi.fn(() => undefined)
-    const tool = new JmTaskStatusTool({ get } as never)
+    const waitForTask = vi.fn(async () => undefined)
+    const tool = new JmTaskStatusTool({ waitForTask } as never)
 
-    const result = parseToolResult(await tool.invoke({ taskId: 'missing' }))
+    const result = parseToolResult(await tool.invoke({ taskId: 999 }))
 
     expect(result).toEqual({ ok: false, error: '任务不存在' })
+  })
+
+  it('等待超时仍返回当前处理状态', async () => {
+    const waitForTask = vi.fn(async () => ({
+      id: 3,
+      input: { albumId: '123', format: 'zip' },
+      status: 'processing',
+      createdAt: '2026-05-19T00:00:00.000Z'
+    }))
+    const tool = new JmTaskStatusTool({ waitForTask } as never)
+
+    const result = parseToolResult(await tool.invoke({ taskId: 3 }))
+
+    expect(result).toEqual({
+      ok: true,
+      taskId: 3,
+      status: 'processing',
+      fileName: null,
+      fileUrl: null,
+      error: null
+    })
   })
 })
 

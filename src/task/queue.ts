@@ -1,14 +1,12 @@
 // 下载任务队列。
 // 队列限制同时执行的任务数，并保留任务状态供后续查询。
 
-import { randomUUID } from 'node:crypto'
-
 // 表示任务当前所处的处理状态。
 export type TaskStatus = 'pending' | 'processing' | 'completed' | 'failed'
 
 // 描述队列中保存的单个任务。
 export interface QueueTask<Input, Result> {
-  id: string
+  id: number
   input: Input
   status: TaskStatus
   createdAt: string
@@ -19,7 +17,7 @@ export interface QueueTask<Input, Result> {
 
 // 描述任务加入队列后的排队结果。
 export interface AddTaskResult {
-  taskId: string
+  taskId: number
   pendingAhead: number
   queuePosition: number
 }
@@ -28,7 +26,9 @@ export interface AddTaskResult {
 export class TaskQueue<Input, Result> {
   private tasks: Array<QueueTask<Input, Result>> = []
   private active = 0
+  private nextId = 1
   private idleResolvers: Array<() => void> = []
+  private taskResolvers = new Map<number, Array<() => void>>()
 
   constructor(
     private processor: (input: Input) => Promise<Result>,
@@ -42,7 +42,7 @@ export class TaskQueue<Input, Result> {
   // 添加任务并返回当前排队位置。
   add(input: Input): AddTaskResult {
     const task: QueueTask<Input, Result> = {
-      id: randomUUID(),
+      id: this.nextId++,
       input,
       status: 'pending',
       createdAt: new Date().toISOString()
@@ -60,7 +60,7 @@ export class TaskQueue<Input, Result> {
   }
 
   // 按任务 ID 查询任务。
-  get(id: string): QueueTask<Input, Result> | undefined {
+  get(id: number): QueueTask<Input, Result> | undefined {
     return this.tasks.find((task) => task.id === id)
   }
 
@@ -78,7 +78,27 @@ export class TaskQueue<Input, Result> {
     })
   }
 
-  private position(taskId: string): Pick<AddTaskResult, 'pendingAhead' | 'queuePosition'> {
+  // 等待单个任务完成、失败或超时。
+  async waitForTask(id: number, timeoutMs: number): Promise<QueueTask<Input, Result> | undefined> {
+    const task = this.get(id)
+    if (!task || isTerminal(task)) return task
+
+    await new Promise<void>((resolve) => {
+      const timeout = setTimeout(resolveTask, timeoutMs)
+      const resolvers = this.taskResolvers.get(id) ?? []
+      resolvers.push(resolveTask)
+      this.taskResolvers.set(id, resolvers)
+
+      function resolveTask() {
+        clearTimeout(timeout)
+        resolve()
+      }
+    })
+
+    return this.get(id)
+  }
+
+  private position(taskId: number): Pick<AddTaskResult, 'pendingAhead' | 'queuePosition'> {
     let pendingAhead = 0
     let queuePosition = -1
 
@@ -118,6 +138,7 @@ export class TaskQueue<Input, Result> {
       task.processedAt = new Date().toISOString()
       this.active--
       this.process()
+      this.resolveTask(task.id)
       this.resolveIdleIfNeeded()
     }
   }
@@ -132,4 +153,16 @@ export class TaskQueue<Input, Result> {
     const resolvers = this.idleResolvers.splice(0)
     for (const resolve of resolvers) resolve()
   }
+
+  private resolveTask(id: number): void {
+    const resolvers = this.taskResolvers.get(id)
+    if (!resolvers) return
+
+    this.taskResolvers.delete(id)
+    for (const resolve of resolvers) resolve()
+  }
+}
+
+function isTerminal(task: QueueTask<unknown, unknown>): boolean {
+  return task.status === 'completed' || task.status === 'failed'
 }

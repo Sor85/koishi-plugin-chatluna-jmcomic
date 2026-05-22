@@ -2,12 +2,13 @@
 // 这里集中维护默认值，入口文件只负责装配 Koishi Schema。
 
 export type OutputFormat = 'pdf' | 'zip'
-export type FileMethod = 'buffer' | 'file'
+export type FileMethod = 'buffer' | 'file' | 'url'
 
 export interface Config {
   enableTools: boolean
   defaultFormat: OutputFormat
   fileMethod: FileMethod
+  publicBaseUrl?: string
   password?: string
   fileName: string
   retryCount: number
@@ -16,6 +17,7 @@ export interface Config {
   concurrentTaskLimit: number
   zipLevel: number
   cache: boolean
+  fileExpireHours: number
   debug: boolean
 }
 
@@ -29,6 +31,7 @@ export const defaultConfig: Config = {
   concurrentDecodeLimit: 4,
   concurrentTaskLimit: 1,
   zipLevel: 6,
-  cache: false,
+  cache: true,
+  fileExpireHours: 24,
   debug: false
 }

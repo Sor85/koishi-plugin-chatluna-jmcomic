@@ -1,7 +1,7 @@
 // 整本下载编排测试。
 // 使用 fake JM 客户端和本地小图片验证下载、导出与清理流程。
 
-import { access, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { access, mkdir, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { Logger } from 'koishi'
 import sharp from 'sharp'
@@ -203,5 +203,28 @@ describe('AlbumDownloader', () => {
     await downloader.cleanup('123')
 
     await expect(access(albumDir)).resolves.toBeUndefined()
+  })
+
+  it('removes expired album directories and keeps fresh cache', async () => {
+    const data = toArrayBuffer(await createImageBuffer())
+    const client = createClient(createAlbum([createPhoto('123', ['1.png'])]), data)
+    const downloader = createDownloader(client, { fileExpireHours: 1 })
+    const oldAlbumDir = join(root, 'album', 'old')
+    const freshAlbumDir = join(root, 'album', 'fresh')
+    const now = new Date('2026-05-21T00:00:00.000Z')
+    const oldTime = new Date(now.getTime() - 2 * 60 * 60 * 1000)
+    const freshTime = new Date(now.getTime() - 30 * 60 * 1000)
+
+    await mkdir(oldAlbumDir, { recursive: true })
+    await mkdir(freshAlbumDir, { recursive: true })
+    await writeFile(join(oldAlbumDir, 'old.txt'), 'old')
+    await writeFile(join(freshAlbumDir, 'fresh.txt'), 'fresh')
+    await utimes(oldAlbumDir, oldTime, oldTime)
+    await utimes(freshAlbumDir, freshTime, freshTime)
+
+    await downloader.cleanupExpired(now)
+
+    await expect(access(oldAlbumDir)).rejects.toThrow()
+    await expect(access(freshAlbumDir)).resolves.toBeUndefined()
   })
 })
