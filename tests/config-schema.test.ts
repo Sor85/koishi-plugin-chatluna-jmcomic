@@ -75,6 +75,7 @@ describe('Config schema', () => {
       password: 'PDF 和 ZIP 默认密码；留空则不加密',
       fileName: '导出文件名模板，可使用 {{name}} 和 {{id}}',
       retryCount: 'JMComic API 和图片下载失败时的重试次数',
+      minimumFreeDiskMb: '开始下载前要求下载目录所在磁盘至少保留的可用空间，设为 0 可关闭检查',
       concurrentDownloadLimit: '单个下载任务内同时下载图片的最大数量',
       concurrentDecodeLimit: '单个下载任务内同时解密图片的最大数量',
       concurrentTaskLimit: '同时处理的整本下载任务数量',
@@ -84,6 +85,7 @@ describe('Config schema', () => {
       returnPasswordToAI: 'ZIP 使用密码时，在任务状态工具结果中返回密码给 AI',
       debug: '是否输出更多调试日志',
       searchTool: 'JMComic 搜索工具',
+      browseTool: 'JMComic 分类浏览工具',
       infoTool: 'JMComic 查询工具',
       downloadTool: 'JMComic 下载工具',
       taskStatusTool: '查询下载任务状态工具'
@@ -109,7 +111,7 @@ describe('Config schema', () => {
 
   it('lists every ChatLuna tool as a collapsed frontend option', () => {
     const schema = toSchemaJson()
-    const toolKeys = ['searchTool', 'infoTool', 'downloadTool', 'taskStatusTool']
+    const toolKeys = ['searchTool', 'browseTool', 'infoTool', 'downloadTool', 'taskStatusTool']
 
     for (const key of toolKeys) {
       const field = getField(schema, key)

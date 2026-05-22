@@ -69,6 +69,22 @@ export class TaskQueue<Input, Result> {
     return [...this.tasks]
   }
 
+  // 移除已完成或失败且超过保留时间的任务记录。
+  pruneTerminalTasks(retentionMs: number, now = new Date()): number {
+    if (retentionMs <= 0) return 0
+
+    const before = this.tasks.length
+    const expiresBefore = now.getTime() - retentionMs
+    this.tasks = this.tasks.filter((task) => {
+      if (!isTerminal(task)) return true
+
+      const timestamp = Date.parse(task.processedAt ?? task.createdAt)
+      return Number.isNaN(timestamp) || timestamp > expiresBefore
+    })
+
+    return before - this.tasks.length
+  }
+
   // 等待当前队列中所有待处理和处理中任务结束。
   async waitForIdle(): Promise<void> {
     if (this.isIdle()) return

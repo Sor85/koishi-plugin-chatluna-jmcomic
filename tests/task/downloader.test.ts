@@ -1,7 +1,7 @@
 // 整本下载编排测试。
 // 使用 fake JM 客户端和本地小图片验证下载、导出与清理流程。
 
-import { access, mkdir, readFile, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, readdir, rm, stat, statfs, utimes, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { Logger } from 'koishi'
 import sharp from 'sharp'
@@ -40,6 +40,8 @@ function createAlbum(photos: JmPhotoEntity[]): JmAlbumEntity {
   return {
     id: '123',
     name: '测试本子',
+    description: '',
+    publishedAt: '',
     authors: [],
     tags: [],
     actors: [],
@@ -153,6 +155,35 @@ describe('AlbumDownloader', () => {
     await downloader.download({ albumId: '123', format: 'zip' })
 
     expect((await readdir(decodedDir)).sort()).toEqual(['current.png'])
+  })
+
+  it('reuses existing non-empty images and removes stale decoded files', async () => {
+    const data = toArrayBuffer(await createImageBuffer())
+    const client = createClient(createAlbum([createPhoto('123', ['current.png'])]), data)
+    const downloader = createDownloader(client)
+    const originDir = join(root, 'album', '123', 'origin')
+    const decodedDir = join(root, 'album', '123', 'decoded')
+    await mkdir(originDir, { recursive: true })
+    await mkdir(decodedDir, { recursive: true })
+    await writeFile(join(originDir, 'current.png'), await createImageBuffer())
+    await writeFile(join(decodedDir, 'old.png'), await createImageBuffer())
+
+    await downloader.download({ albumId: '123', format: 'zip' })
+
+    expect(client.downloadImage).not.toHaveBeenCalled()
+    expect((await readdir(decodedDir)).sort()).toEqual(['current.png'])
+  })
+
+  it('rejects download when free disk space is below configured minimum', async () => {
+    const data = toArrayBuffer(await createImageBuffer())
+    const client = createClient(createAlbum([createPhoto('123', ['1.png'])]), data)
+    const { bavail, bsize } = await statfs(process.cwd())
+    const minimumFreeDiskMb = Math.floor((Number(bavail) * Number(bsize)) / 1024 / 1024) + 1
+    const downloader = createDownloader(client, { minimumFreeDiskMb })
+
+    await expect(downloader.download({ albumId: '123', format: 'zip' }))
+      .rejects.toThrow('可用磁盘空间不足')
+    expect(client.getAlbumById).not.toHaveBeenCalled()
   })
 
   it('keeps decoded image paths in album image order', async () => {

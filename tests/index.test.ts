@@ -40,7 +40,9 @@ vi.mock('../src/task/downloader', () => ({
 vi.mock('../src/task/queue', () => ({
   TaskQueue: vi.fn((processor) => {
     mocks.processor = processor
-    return {}
+    return {
+      pruneTerminalTasks: vi.fn()
+    }
   })
 }))
 

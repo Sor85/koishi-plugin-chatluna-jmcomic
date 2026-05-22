@@ -74,14 +74,53 @@ describe('JmClient', () => {
     })
   })
 
+  it('sends browse request with category filters and decodes encrypted result', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(timestamp)
+    const browseJson: JmSearchJson = {
+      search_query: '',
+      total: '1',
+      content: [{
+        id: '200',
+        author: '作者',
+        description: '简介',
+        name: '标题',
+        image: 'cover.webp',
+        category: { id: '1', title: '分类' },
+        category_sub: { id: '2', title: null }
+      }]
+    }
+    const request = vi.fn(async () => ({
+      code: 200,
+      data: encryptJson(browseJson)
+    }))
+    const client = new JmClient({ request } as unknown as JmHttp, defaultConfig, createLogger())
+
+    await expect(client.browse({
+      page: 2,
+      time: 'week',
+      category: 'hanman',
+      orderBy: 'view'
+    })).resolves.toEqual(browseJson)
+    expect(request).toHaveBeenCalledWith('/categories/filter', 'POST', {
+      headers: createTokenHeaders(timestamp),
+      params: {
+        page: 2,
+        order: '',
+        c: 'hanman',
+        o: 'mv_w'
+      },
+      responseType: 'json'
+    })
+  })
+
   it('uses album itself as the single chapter fallback when album has no series', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(timestamp)
     const albumJson: JmAlbumJson = {
       id: 123,
       name: '本子',
-      images: [],
-      addtime: '',
-      description: '',
+      images: ['cover.webp'],
+      addtime: '2026-05-20',
+      description: '简介',
       total_views: '9',
       likes: '8',
       series: [],
@@ -113,6 +152,11 @@ describe('JmClient', () => {
     })
     expect(album.photos).toHaveLength(1)
     expect(album.photos[0].id).toBe('123')
+    expect(album).toMatchObject({
+      description: '简介',
+      cover: 'cover.webp',
+      publishedAt: '2026-05-20'
+    })
   })
 
   it('extracts scramble id from template html', async () => {

@@ -37,6 +37,9 @@ export function createAlbumEntity(json: JmAlbumJson, photos: JmPhotoEntity[]): J
   return {
     id: String(json.id),
     name: json.name,
+    description: json.description,
+    cover: json.images?.[0],
+    publishedAt: json.addtime,
     authors: json.author ?? [],
     tags: json.tags ?? [],
     actors: json.actors ?? [],

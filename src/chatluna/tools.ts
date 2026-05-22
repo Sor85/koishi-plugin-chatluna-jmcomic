@@ -9,12 +9,20 @@ import type { ChatLunaService } from 'koishi-plugin-chatluna/services/chat'
 import type { ChatLunaTool, ChatLunaToolRunnable } from 'koishi-plugin-chatluna/llm-core/platform/types'
 import { z } from 'zod'
 import type { Config, ToolConfigKey } from '../config'
-import type { JmClient } from '../jm/client'
+import type { BrowseCategory, BrowseOrderBy, BrowseTimeRange, JmClient } from '../jm/client'
 import type { DownloadAlbumInput, DownloadAlbumResult } from '../task/downloader'
 import type { TaskQueue } from '../task/queue'
 
 const searchSchema = z.object({
   query: z.string().min(1),
+  limit: z.number().int().min(1).max(20).optional()
+})
+
+const browseSchema = z.object({
+  page: z.number().int().min(1).optional(),
+  time: z.enum(['today', 'week', 'month', 'all']).optional(),
+  category: z.enum(['all', 'doujin', 'single', 'short', 'another', 'hanman', 'meiman', 'doujin_cosplay', 'cosplay', '3d', 'english_site']).optional(),
+  orderBy: z.enum(['latest', 'view', 'picture', 'like', 'month_rank', 'week_rank', 'day_rank']).optional(),
   limit: z.number().int().min(1).max(20).optional()
 })
 
@@ -34,6 +42,7 @@ const taskStatusSchema = z.object({
 })
 
 type SearchToolInput = z.infer<typeof searchSchema>
+type BrowseToolInput = z.infer<typeof browseSchema>
 type InfoToolInput = z.infer<typeof infoSchema>
 type DownloadToolInput = z.infer<typeof downloadSchema>
 type TaskStatusToolInput = z.infer<typeof taskStatusSchema>
@@ -62,6 +71,10 @@ export function registerChatLunaTools(options: RegisterToolsOptions): ToolDispos
     {
       key: 'searchTool',
       createTool: () => new JmSearchTool(options.client)
+    },
+    {
+      key: 'browseTool',
+      createTool: () => new JmBrowseTool(options.client)
     },
     {
       key: 'infoTool',
@@ -111,13 +124,35 @@ export class JmSearchTool extends StructuredTool<any, SearchToolInput, any, stri
       ok: true,
       query: input.query,
       total: Number(result.total || 0),
-      results: result.content.slice(0, limit).map((item) => ({
-        id: item.id,
-        title: item.name,
-        author: item.author,
-        category: item.category?.title,
-        description: item.description
-      }))
+      results: result.content.slice(0, limit).map(formatSearchItem)
+    })
+  }
+}
+
+// 按分类、时间和排序浏览 JMComic 本子。
+export class JmBrowseTool extends StructuredTool<any, BrowseToolInput, any, string> {
+  name = 'jmcomic_browse'
+  description = '按分类、时间范围和排序方式浏览 JMComic 本子。'
+  schema = browseSchema
+
+  constructor(private client: JmClient) {
+    super()
+  }
+
+  protected async _call(input: BrowseToolInput): Promise<string> {
+    const page = input.page ?? 1
+    const time: BrowseTimeRange = input.time ?? 'all'
+    const category: BrowseCategory = input.category ?? 'all'
+    const orderBy: BrowseOrderBy = input.orderBy ?? 'latest'
+    const limit = input.limit ?? 10
+    const result = await this.client.browse({ page, time, category, orderBy })
+
+    return JSON.stringify({
+      ok: true,
+      page,
+      total: Number(result.total || 0),
+      params: { time, category, orderBy },
+      results: result.content.slice(0, limit).map(formatSearchItem)
     })
   }
 }
@@ -139,10 +174,22 @@ export class JmInfoTool extends StructuredTool<any, InfoToolInput, any, string> 
       ok: true,
       id: album.id,
       title: album.name,
+      description: album.description,
+      cover: album.cover,
+      publishedAt: album.publishedAt,
       authors: album.authors,
       tags: album.tags,
       actors: album.actors,
       photoCount: album.photos.length,
+      chapters: album.series.map((chapter) => {
+        const photo = album.photos.find((item) => item.id === String(chapter.id))
+        return {
+          id: String(chapter.id),
+          title: chapter.name,
+          sort: chapter.sort,
+          pageCount: photo?.images.length ?? null
+        }
+      }),
       likes: album.likes,
       totalViews: album.totalViews
     })
@@ -245,6 +292,22 @@ export async function sendDownloadResult(
 
 function getSession(parentConfig?: ToolRunnableConfig): Session | undefined {
   return (parentConfig as ChatLunaToolRunnable | undefined)?.configurable?.session
+}
+
+function formatSearchItem(item: {
+  id: string
+  name: string
+  author: string
+  category?: { title?: string | null }
+  description: string
+}) {
+  return {
+    id: item.id,
+    title: item.name,
+    author: item.author,
+    category: item.category?.title,
+    description: item.description
+  }
 }
 
 function createChatLunaTool(createTool: () => unknown): ChatLunaTool {

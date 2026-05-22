@@ -3,7 +3,7 @@
 
 export type OutputFormat = 'pdf' | 'zip'
 export type FileMethod = 'buffer' | 'file' | 'url'
-export type ToolConfigKey = 'searchTool' | 'infoTool' | 'downloadTool' | 'taskStatusTool'
+export type ToolConfigKey = 'searchTool' | 'browseTool' | 'infoTool' | 'downloadTool' | 'taskStatusTool'
 
 export interface ToolConfig {
   enabled: boolean
@@ -18,6 +18,7 @@ export interface Config {
   password?: string
   fileName: string
   retryCount: number
+  minimumFreeDiskMb: number
   concurrentDownloadLimit: number
   concurrentDecodeLimit: number
   concurrentTaskLimit: number
@@ -27,6 +28,7 @@ export interface Config {
   returnPasswordToAI: boolean
   debug: boolean
   searchTool: ToolConfig
+  browseTool: ToolConfig
   infoTool: ToolConfig
   downloadTool: ToolConfig
   taskStatusTool: ToolConfig
@@ -37,6 +39,7 @@ export const defaultConfig: Config = {
   fileMethod: 'buffer',
   fileName: '{{name}} ({{id}})',
   retryCount: 5,
+  minimumFreeDiskMb: 500,
   concurrentDownloadLimit: 8,
   concurrentDecodeLimit: 4,
   concurrentTaskLimit: 1,
@@ -49,6 +52,11 @@ export const defaultConfig: Config = {
     enabled: true,
     toolName: 'jmcomic_search',
     description: '搜索 JMComic 本子，返回 ID、标题、作者、分类和简介。'
+  },
+  browseTool: {
+    enabled: true,
+    toolName: 'jmcomic_browse',
+    description: '按分类、时间范围和排序方式浏览 JMComic 本子。'
   },
   infoTool: {
     enabled: true,

@@ -35,6 +35,8 @@ function toolConfigSchema(defaultTool: PluginConfig['searchTool']) {
 export const Config: Schema<PluginConfig> = Schema.object({
   searchTool: toolConfigSchema(defaultConfig.searchTool)
     .description('JMComic 搜索工具'),
+  browseTool: toolConfigSchema(defaultConfig.browseTool)
+    .description('JMComic 分类浏览工具'),
   infoTool: toolConfigSchema(defaultConfig.infoTool)
     .description('JMComic 查询工具'),
   downloadTool: toolConfigSchema(defaultConfig.downloadTool)
@@ -64,6 +66,11 @@ export const Config: Schema<PluginConfig> = Schema.object({
     .min(1)
     .max(10)
     .default(defaultConfig.retryCount),
+  minimumFreeDiskMb: Schema.number()
+    .description('开始下载前要求下载目录所在磁盘至少保留的可用空间，设为 0 可关闭检查')
+    .min(0)
+    .max(1048576)
+    .default(defaultConfig.minimumFreeDiskMb),
   concurrentDownloadLimit: Schema.number()
     .description('单个下载任务内同时下载图片的最大数量')
     .min(1)
@@ -154,6 +161,7 @@ export function apply(ctx: Context, config: PluginConfig) {
   async function pruneExpiredArtifacts(): Promise<void> {
     try {
       await downloader.cleanupExpired()
+      queue.pruneTerminalTasks(config.fileExpireHours * 60 * 60 * 1000)
       fileService?.pruneExpired()
     } catch (error) {
       logger.warn('JMComic expired cache cleanup failed', error)

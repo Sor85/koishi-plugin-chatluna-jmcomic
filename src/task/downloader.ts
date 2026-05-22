@@ -1,7 +1,7 @@
 // 整本下载编排服务。
 // 它把 JM 客户端、图片解密、PDF/ZIP 导出和缓存清理串成一个任务。
 
-import { mkdir, readdir, readFile, stat, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, stat, statfs, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Logger } from 'koishi'
 import { createPdfFromImages } from '../artifact/pdf'
@@ -45,6 +45,7 @@ export class AlbumDownloader {
     if (!/^\d+$/.test(input.albumId)) {
       throw new InvalidInputError('albumId 必须是数字')
     }
+    await this.ensureFreeDiskSpace()
     const album = await this.client.getAlbumById(input.albumId)
     this.validateAlbum(album)
 
@@ -118,7 +119,6 @@ export class AlbumDownloader {
   private async downloadAndDecodePhoto(photo: JmPhotoEntity, albumDir: string, nested: boolean): Promise<void> {
     const originDir = nested ? join(albumDir, 'origin', photo.id) : join(albumDir, 'origin')
     const decodedDir = nested ? join(albumDir, 'decoded', photo.id) : join(albumDir, 'decoded')
-    await removeDirIfExists(originDir)
     await removeDirIfExists(decodedDir)
     await mkdir(originDir, { recursive: true })
     await mkdir(decodedDir, { recursive: true })
@@ -129,6 +129,8 @@ export class AlbumDownloader {
     await limitAll(
       photo.images.map((image) => async () => {
         const originPath = join(originDir, sanitizeFileName(image))
+        if (await isNonEmptyFile(originPath)) return
+
         const data = Buffer.from(await this.client.downloadImage(photo.id, image))
         if (data.byteLength === 0) {
           throw new ArtifactError(`图片为空：${photo.id}/${image}`)
@@ -165,6 +167,17 @@ export class AlbumDownloader {
     return outputPath
   }
 
+  private async ensureFreeDiskSpace(): Promise<void> {
+    if (this.config.minimumFreeDiskMb <= 0) return
+
+    await mkdir(this.root, { recursive: true })
+    const stats = await statfs(this.root)
+    const freeMb = (Number(stats.bavail) * Number(stats.bsize)) / 1024 / 1024
+    if (freeMb < this.config.minimumFreeDiskMb) {
+      throw new ArtifactError(`可用磁盘空间不足：当前约 ${Math.floor(freeMb)} MB，至少需要 ${this.config.minimumFreeDiskMb} MB`)
+    }
+  }
+
   private async buildZip(
     album: JmAlbumEntity,
     albumDir: string,
@@ -196,5 +209,14 @@ export class AlbumDownloader {
     }
 
     return paths
+  }
+}
+
+async function isNonEmptyFile(path: string): Promise<boolean> {
+  try {
+    const stats = await stat(path)
+    return stats.isFile() && stats.size > 0
+  } catch {
+    return false
   }
 }

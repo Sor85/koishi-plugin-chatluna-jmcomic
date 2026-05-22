@@ -9,7 +9,49 @@ import { JM_APP_TOKEN_SECRET_2 } from './constants'
 import { createTokenHeaders, decodeEncryptedJson } from './crypto'
 import { createAlbumEntity, createPhotoEntity } from './entities'
 import { JmHttp } from './http'
-import type { JmAlbumEntity, JmAlbumJson, JmEncryptedResponse, JmPhotoEntity, JmPhotoJson, JmSearchJson } from './types'
+import type { JmAlbumEntity, JmAlbumJson, JmBrowseJson, JmEncryptedResponse, JmPhotoEntity, JmPhotoJson, JmSearchJson } from './types'
+
+export type BrowseTimeRange = 'today' | 'week' | 'month' | 'all'
+export type BrowseCategory = 'all' | 'doujin' | 'single' | 'short' | 'another' | 'hanman' | 'meiman' | 'doujin_cosplay' | 'cosplay' | '3d' | 'english_site'
+export type BrowseOrderBy = 'latest' | 'view' | 'picture' | 'like' | 'month_rank' | 'week_rank' | 'day_rank'
+
+export interface BrowseOptions {
+  page: number
+  time: BrowseTimeRange
+  category: BrowseCategory
+  orderBy: BrowseOrderBy
+}
+
+const browseTimeMap: Record<BrowseTimeRange, string> = {
+  today: 't',
+  week: 'w',
+  month: 'm',
+  all: 'a'
+}
+
+const browseCategoryMap: Record<BrowseCategory, string> = {
+  all: '0',
+  doujin: 'doujin',
+  single: 'single',
+  short: 'short',
+  another: 'another',
+  hanman: 'hanman',
+  meiman: 'meiman',
+  doujin_cosplay: 'doujin_cosplay',
+  cosplay: 'doujin_cosplay',
+  '3d': '3D',
+  english_site: 'english_site'
+}
+
+const browseOrderMap: Record<BrowseOrderBy, string> = {
+  latest: 'mr',
+  view: 'mv',
+  picture: 'mp',
+  like: 'tf',
+  month_rank: 'mv_m',
+  week_rank: 'mv_w',
+  day_rank: 'mv_t'
+}
 
 // JM 移动端客户端，提供业务语义化 API。
 export class JmClient {
@@ -25,6 +67,25 @@ export class JmClient {
     })
 
     return decodeEncryptedJson<JmSearchJson>(response.data, timestamp)
+  }
+
+  // 按分类、时间和排序浏览 JM 本子。
+  async browse(options: BrowseOptions): Promise<JmBrowseJson> {
+    const timestamp = Date.now()
+    const order = browseOrderMap[options.orderBy]
+    const time = browseTimeMap[options.time]
+    const response = await this.http.request<JmEncryptedResponse>('/categories/filter', 'POST', {
+      headers: createTokenHeaders(timestamp),
+      params: {
+        page: options.page,
+        order: '',
+        c: browseCategoryMap[options.category],
+        o: time === 'a' ? order : `${order}_${time}`
+      },
+      responseType: 'json'
+    })
+
+    return decodeEncryptedJson<JmBrowseJson>(response.data, timestamp)
   }
 
   // 获取 JM 本子详情，并补齐每个章节详情。

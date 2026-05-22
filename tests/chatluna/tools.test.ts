@@ -8,7 +8,9 @@ import type { Session } from 'koishi'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defaultConfig, type Config } from '../../src/config'
 import {
+  JmBrowseTool,
   JmDownloadTool,
+  JmInfoTool,
   JmSearchTool,
   JmTaskStatusTool,
   registerChatLunaTools,
@@ -60,8 +62,8 @@ afterEach(() => {
 })
 
 describe('registerChatLunaTools', () => {
-  it('注册四个工具并返回底层注销函数', () => {
-    const disposers = [vi.fn(), vi.fn(), vi.fn(), vi.fn()]
+  it('注册五个工具并返回底层注销函数', () => {
+    const disposers = [vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn()]
     let disposeIndex = 0
     const registerTool = vi.fn((_name: string, _tool: unknown) => disposers[disposeIndex++])
     const chatluna = {
@@ -77,6 +79,7 @@ describe('registerChatLunaTools', () => {
 
     expect(registerTool.mock.calls.map(([name]) => name)).toEqual([
       'jmcomic_search',
+      'jmcomic_browse',
       'jmcomic_info',
       'jmcomic_download',
       'jmcomic_task_status'
@@ -85,11 +88,11 @@ describe('registerChatLunaTools', () => {
       const item = tool as { createTool: () => unknown; selector: () => boolean }
       return typeof item.createTool === 'function' && item.selector()
     })).toBe(true)
-    expect(result).toHaveLength(4)
+    expect(result).toHaveLength(5)
 
     for (const dispose of result) dispose()
 
-    expect(disposers.map((dispose) => dispose.mock.calls.length)).toEqual([1, 1, 1, 1])
+    expect(disposers.map((dispose) => dispose.mock.calls.length)).toEqual([1, 1, 1, 1, 1])
   })
 
   it('按工具配置注册名称、描述并跳过关闭的工具', () => {
@@ -120,6 +123,7 @@ describe('registerChatLunaTools', () => {
 
     expect(registerTool.mock.calls.map(([name]) => name)).toEqual([
       'custom_search',
+      'jmcomic_browse',
       'jmcomic_download',
       'jmcomic_task_status'
     ])
@@ -129,7 +133,7 @@ describe('registerChatLunaTools', () => {
       name: 'custom_search',
       description: '自定义搜索描述'
     })
-    expect(result).toHaveLength(3)
+    expect(result).toHaveLength(4)
   })
 })
 
@@ -193,6 +197,93 @@ describe('JmSearchTool', () => {
           description: '简介 B'
         }
       ]
+    })
+  })
+})
+
+describe('JmBrowseTool', () => {
+  it('调用分类浏览客户端并返回分页 JSON', async () => {
+    const browse = vi.fn(async () => ({
+      search_query: '',
+      total: '30',
+      content: [
+        {
+          id: '200',
+          author: '作者 A',
+          description: '简介 A',
+          name: '标题 A',
+          image: 'a.webp',
+          category: { id: '1', title: '分类 A' },
+          category_sub: { id: '2', title: null }
+        }
+      ]
+    }))
+    const tool = new JmBrowseTool({ browse } as never)
+
+    const result = parseToolResult(await tool.invoke({
+      page: 2,
+      time: 'week',
+      category: 'hanman',
+      orderBy: 'view',
+      limit: 1
+    }))
+
+    expect(browse).toHaveBeenCalledWith({
+      page: 2,
+      time: 'week',
+      category: 'hanman',
+      orderBy: 'view'
+    })
+    expect(result).toEqual({
+      ok: true,
+      page: 2,
+      total: 30,
+      params: {
+        time: 'week',
+        category: 'hanman',
+        orderBy: 'view'
+      },
+      results: [
+        {
+          id: '200',
+          title: '标题 A',
+          author: '作者 A',
+          category: '分类 A',
+          description: '简介 A'
+        }
+      ]
+    })
+  })
+})
+
+describe('JmInfoTool', () => {
+  it('返回详情时包含简介、发布时间、封面和章节列表', async () => {
+    const getAlbumById = vi.fn(async () => ({
+      id: '123',
+      name: '标题',
+      description: '简介',
+      cover: 'cover.webp',
+      publishedAt: '2026-05-20',
+      authors: ['作者'],
+      tags: ['标签'],
+      actors: ['角色'],
+      likes: '10',
+      totalViews: '20',
+      series: [{ id: '123', name: '第 1 章', sort: '1' }],
+      photos: [{ id: '123', name: '第 1 章', images: ['1.webp'] }]
+    }))
+    const tool = new JmInfoTool({ getAlbumById } as never)
+
+    const result = parseToolResult(await tool.invoke({ albumId: '123' }))
+
+    expect(result).toMatchObject({
+      ok: true,
+      id: '123',
+      title: '标题',
+      description: '简介',
+      cover: 'cover.webp',
+      publishedAt: '2026-05-20',
+      chapters: [{ id: '123', title: '第 1 章', sort: '1', pageCount: 1 }]
     })
   })
 })

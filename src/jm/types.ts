@@ -56,6 +56,8 @@ export interface JmSearchJson {
   content: JmSearchContentJson[]
 }
 
+export type JmBrowseJson = JmSearchJson
+
 export interface JmPhotoEntity {
   id: string
   name: string
@@ -67,6 +69,9 @@ export interface JmPhotoEntity {
 export interface JmAlbumEntity {
   id: string
   name: string
+  description: string
+  cover?: string
+  publishedAt: string
   authors: string[]
   tags: string[]
   actors: string[]

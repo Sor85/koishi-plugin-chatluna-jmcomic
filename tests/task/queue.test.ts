@@ -144,4 +144,22 @@ describe('TaskQueue', () => {
     release.resolve()
     await queue.waitForIdle()
   })
+
+  it('prunes terminal tasks older than the retention window', async () => {
+    const queue = new TaskQueue<string, string>(async (input) => input, 1)
+    const oldResult = queue.add('old')
+    const freshResult = queue.add('fresh')
+    await queue.waitForIdle()
+
+    const oldTask = queue.get(oldResult.taskId)
+    const freshTask = queue.get(freshResult.taskId)
+    oldTask!.processedAt = '2026-05-20T00:00:00.000Z'
+    freshTask!.processedAt = '2026-05-21T23:30:00.000Z'
+
+    const removed = queue.pruneTerminalTasks(24 * 60 * 60 * 1000, new Date('2026-05-22T00:00:00.000Z'))
+
+    expect(removed).toBe(1)
+    expect(queue.get(oldResult.taskId)).toBeUndefined()
+    expect(queue.get(freshResult.taskId)?.input).toBe('fresh')
+  })
 })
