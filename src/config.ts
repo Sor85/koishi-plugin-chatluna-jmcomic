@@ -24,6 +24,7 @@ export interface Config {
   zipLevel: number
   cache: boolean
   fileExpireHours: number
+  returnPasswordToAI: boolean
   debug: boolean
   searchTool: ToolConfig
   infoTool: ToolConfig
@@ -42,6 +43,7 @@ export const defaultConfig: Config = {
   zipLevel: 6,
   cache: true,
   fileExpireHours: 24,
+  returnPasswordToAI: true,
   debug: false,
   searchTool: {
     enabled: true,

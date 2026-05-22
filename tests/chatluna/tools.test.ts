@@ -292,7 +292,7 @@ describe('JmTaskStatusTool', () => {
         fileUrl: 'https://example.com/files/task-1'
       }
     }))
-    const tool = new JmTaskStatusTool({ waitForTask } as never)
+    const tool = new JmTaskStatusTool({ waitForTask } as never, createConfig())
 
     const result = parseToolResult(await tool.invoke({ taskId: 1 }))
 
@@ -309,7 +309,7 @@ describe('JmTaskStatusTool', () => {
 
   it('任务不存在时返回错误 JSON', async () => {
     const waitForTask = vi.fn(async () => undefined)
-    const tool = new JmTaskStatusTool({ waitForTask } as never)
+    const tool = new JmTaskStatusTool({ waitForTask } as never, createConfig())
 
     const result = parseToolResult(await tool.invoke({ taskId: 999 }))
 
@@ -323,7 +323,7 @@ describe('JmTaskStatusTool', () => {
       status: 'processing',
       createdAt: '2026-05-19T00:00:00.000Z'
     }))
-    const tool = new JmTaskStatusTool({ waitForTask } as never)
+    const tool = new JmTaskStatusTool({ waitForTask } as never, createConfig())
 
     const result = parseToolResult(await tool.invoke({ taskId: 3 }))
 
@@ -335,6 +335,57 @@ describe('JmTaskStatusTool', () => {
       fileUrl: null,
       error: null
     })
+  })
+
+  it('完成任务有密码且配置开启时返回密码字段', async () => {
+    const waitForTask = vi.fn(async () => ({
+      id: 4,
+      input: { albumId: '123', format: 'zip', password: 'secret' },
+      status: 'completed',
+      createdAt: '2026-05-19T00:00:00.000Z',
+      result: {
+        albumId: '123',
+        title: '标题',
+        filePath: '/tmp/a.zip',
+        fileName: '标题.zip',
+        extension: 'zip',
+        fileUrl: 'https://example.com/files/task-4'
+      }
+    }))
+    const tool = new JmTaskStatusTool({ waitForTask } as never, createConfig())
+
+    const result = parseToolResult(await tool.invoke({ taskId: 4 }))
+
+    expect(result).toMatchObject({
+      ok: true,
+      taskId: 4,
+      status: 'completed',
+      password: 'secret'
+    })
+  })
+
+  it('配置关闭时不返回密码字段', async () => {
+    const waitForTask = vi.fn(async () => ({
+      id: 5,
+      input: { albumId: '123', format: 'zip', password: 'secret' },
+      status: 'completed',
+      createdAt: '2026-05-19T00:00:00.000Z',
+      result: {
+        albumId: '123',
+        title: '标题',
+        filePath: '/tmp/a.zip',
+        fileName: '标题.zip',
+        extension: 'zip'
+      }
+    }))
+    const tool = new JmTaskStatusTool(
+      { waitForTask } as never,
+      createConfig({ returnPasswordToAI: false })
+    )
+
+    const result = parseToolResult(await tool.invoke({ taskId: 5 }))
+
+    expect(result).not.toHaveProperty('password')
   })
 })
 

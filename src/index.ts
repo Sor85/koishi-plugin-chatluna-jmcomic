@@ -92,6 +92,9 @@ export const Config: Schema<PluginConfig> = Schema.object({
     .min(1)
     .max(720)
     .default(defaultConfig.fileExpireHours),
+  returnPasswordToAI: Schema.boolean()
+    .description('ZIP 使用密码时，在任务状态工具结果中返回密码给 AI')
+    .default(defaultConfig.returnPasswordToAI),
   debug: Schema.boolean()
     .description('是否输出更多调试日志')
     .default(defaultConfig.debug)

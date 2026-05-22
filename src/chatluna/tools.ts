@@ -73,7 +73,7 @@ export function registerChatLunaTools(options: RegisterToolsOptions): ToolDispos
     },
     {
       key: 'taskStatusTool',
-      createTool: () => new JmTaskStatusTool(options.queue)
+      createTool: () => new JmTaskStatusTool(options.queue, options.config)
     }
   ]
 
@@ -200,7 +200,10 @@ export class JmTaskStatusTool extends StructuredTool<any, TaskStatusToolInput, a
   description = '根据任务 ID 查询 JMComic 下载任务状态。'
   schema = taskStatusSchema
 
-  constructor(private queue: TaskQueue<DownloadAlbumInput & { session?: Session }, DownloadAlbumResult>) {
+  constructor(
+    private queue: TaskQueue<DownloadAlbumInput & { session?: Session }, DownloadAlbumResult>,
+    private config: Config
+  ) {
     super()
   }
 
@@ -208,14 +211,19 @@ export class JmTaskStatusTool extends StructuredTool<any, TaskStatusToolInput, a
     const task = await this.queue.waitForTask(input.taskId, input.waitMs ?? defaultTaskStatusWaitMs)
     if (!task) return JSON.stringify({ ok: false, error: '任务不存在' })
 
-    return JSON.stringify({
+    const output: Record<string, unknown> = {
       ok: true,
       taskId: task.id,
       status: task.status,
       fileName: task.result?.fileName ?? null,
       fileUrl: task.result?.fileUrl ?? null,
       error: task.error ?? null
-    })
+    }
+    if (this.config.returnPasswordToAI && task.status === 'completed' && task.input.password) {
+      output.password = task.input.password
+    }
+
+    return JSON.stringify(output)
   }
 }
 

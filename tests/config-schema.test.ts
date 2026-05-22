@@ -63,6 +63,7 @@ describe('Config schema', () => {
   it('默认保留缓存并配置文件过期时间', () => {
     expect(defaultConfig.cache).toBe(true)
     expect(defaultConfig.fileExpireHours).toBe(24)
+    expect(defaultConfig.returnPasswordToAI).toBe(true)
   })
 
   it('provides Chinese descriptions for every frontend option', () => {
@@ -80,6 +81,7 @@ describe('Config schema', () => {
       zipLevel: 'ZIP 压缩等级，0 最快但体积较大，9 最慢但体积较小',
       cache: '是否保留下载过程中的原图、解密图和导出文件缓存；缓存会按文件过期时间自动清理',
       fileExpireHours: '下载文件和缓存的保留小时数，超过后会自动清理',
+      returnPasswordToAI: 'ZIP 使用密码时，在任务状态工具结果中返回密码给 AI',
       debug: '是否输出更多调试日志',
       searchTool: 'JMComic 搜索工具',
       infoTool: 'JMComic 查询工具',

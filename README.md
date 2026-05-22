@@ -43,4 +43,5 @@
 - `zipLevel`：ZIP 压缩等级，范围 `0` 到 `9`。
 - `cache`：是否保留下载缓存，默认开启。
 - `fileExpireHours`：下载文件和缓存的保留小时数，超过后自动清理。
+- `returnPasswordToAI`：ZIP 使用密码时，是否在任务状态工具结果中返回密码给 AI，默认开启。
 - `debug`：是否输出调试日志。
