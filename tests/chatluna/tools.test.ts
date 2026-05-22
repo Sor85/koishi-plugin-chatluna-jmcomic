@@ -91,6 +91,46 @@ describe('registerChatLunaTools', () => {
 
     expect(disposers.map((dispose) => dispose.mock.calls.length)).toEqual([1, 1, 1, 1])
   })
+
+  it('按工具配置注册名称、描述并跳过关闭的工具', () => {
+    const disposers = [vi.fn(), vi.fn(), vi.fn()]
+    let disposeIndex = 0
+    const registerTool = vi.fn((_name: string, _tool: unknown) => disposers[disposeIndex++])
+    const chatluna = {
+      platform: { registerTool }
+    }
+
+    const result = registerChatLunaTools({
+      chatluna: chatluna as never,
+      client: {} as never,
+      queue: {} as never,
+      config: createConfig({
+        searchTool: {
+          enabled: true,
+          toolName: 'custom_search',
+          description: '自定义搜索描述'
+        },
+        infoTool: {
+          enabled: false,
+          toolName: 'custom_info',
+          description: '自定义详情描述'
+        }
+      })
+    })
+
+    expect(registerTool.mock.calls.map(([name]) => name)).toEqual([
+      'custom_search',
+      'jmcomic_download',
+      'jmcomic_task_status'
+    ])
+
+    const searchTool = registerTool.mock.calls[0][1] as { createTool: () => { name: string; description: string } }
+    expect(searchTool.createTool()).toMatchObject({
+      name: 'custom_search',
+      description: '自定义搜索描述'
+    })
+    expect(result).toHaveLength(3)
+  })
 })
 
 describe('JmSearchTool', () => {

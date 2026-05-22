@@ -70,6 +70,9 @@ vi.mock('koishi', () => {
     }),
     min: vi.fn(function minValue() {
       return this
+    }),
+    collapse: vi.fn(function collapseValue() {
+      return this
     })
   }
   const createSchema = () => ({ ...schema })
@@ -89,7 +92,7 @@ vi.mock('koishi', () => {
 import { apply } from '../src/index'
 
 function createConfig(overrides: Partial<Config> = {}): Config {
-  return { ...defaultConfig, enableTools: false, ...overrides }
+  return { ...defaultConfig, ...overrides }
 }
 
 function createContext(): Context {

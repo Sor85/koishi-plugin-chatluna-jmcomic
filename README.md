@@ -27,7 +27,10 @@
 
 ## 配置项
 
-- `enableTools`：是否注册 ChatLuna 工具。
+- `searchTool`：搜索工具设置，可配置开关、工具名称和工具描述。
+- `infoTool`：详情工具设置，可配置开关、工具名称和工具描述。
+- `downloadTool`：下载工具设置，可配置开关、工具名称和工具描述。
+- `taskStatusTool`：任务状态工具设置，可配置开关、工具名称和工具描述。
 - `defaultFormat`：默认输出格式，可选 `pdf` 或 `zip`。
 - `fileMethod`：文件发送方式，可选 `buffer`、`file` 或 `url`。`buffer` 不需要共享目录；`file` 会把本地文件路径交给平台；`url` 会生成 HTTP(S) 文件链接并返回给 AI。
 - `publicBaseUrl`：HTTP(S) 文件链接的公开基础地址；留空时使用 Koishi 的 `server.selfUrl`。

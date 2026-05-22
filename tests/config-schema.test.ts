@@ -41,9 +41,21 @@ function getField(schema: SchemaJson, key: string): SchemaNode {
   return schema.refs[String(id)]
 }
 
+function hasField(schema: SchemaJson, key: string): boolean {
+  const root = schema.refs[String(schema.uid)]
+  return root.dict?.[key] !== undefined
+}
+
 function getOption(schema: SchemaJson, field: SchemaNode, value: string): SchemaNode {
   const id = field.list?.find((item) => schema.refs[String(item)]?.value === value)
   if (id === undefined) throw new Error(`missing schema option: ${value}`)
+  return schema.refs[String(id)]
+}
+
+function getNestedField(schema: SchemaJson, parentKey: string, key: string): SchemaNode {
+  const parent = getField(schema, parentKey)
+  const id = parent.dict?.[key]
+  if (id === undefined) throw new Error(`missing schema field: ${parentKey}.${key}`)
   return schema.refs[String(id)]
 }
 
@@ -56,20 +68,23 @@ describe('Config schema', () => {
   it('provides Chinese descriptions for every frontend option', () => {
     const schema = toSchemaJson()
     const descriptions: Record<string, string> = {
-      enableTools: '是否向 ChatLuna 注册 JMComic 搜索、详情和下载工具。',
-      defaultFormat: '没有在工具调用中指定格式时使用的默认导出格式。',
-      fileMethod: '发送下载结果时使用的文件传输方式；URL 模式会生成 HTTP(S) 下载链接返回给 AI。',
-      publicBaseUrl: 'HTTP(S) 文件链接的公开基础地址，留空时使用 Koishi server.selfUrl。',
-      password: 'ZIP 默认密码；留空则不加密，PDF 不支持密码。',
-      fileName: '导出文件名模板，可使用 {{name}} 和 {{id}}。',
-      retryCount: 'JMComic API 和图片下载失败时的重试次数。',
-      concurrentDownloadLimit: '单个下载任务内同时下载图片的最大数量。',
-      concurrentDecodeLimit: '单个下载任务内同时解密图片的最大数量。',
-      concurrentTaskLimit: '同时处理的整本下载任务数量。',
-      zipLevel: 'ZIP 压缩等级，0 最快但体积较大，9 最慢但体积较小。',
-      cache: '是否保留下载过程中的原图、解密图和导出文件缓存；缓存会按文件过期时间自动清理。',
-      fileExpireHours: '下载文件和缓存的保留小时数，超过后会自动清理。',
-      debug: '是否输出更多调试日志。'
+      defaultFormat: '没有在工具调用中指定格式时使用的默认导出格式',
+      fileMethod: '发送下载结果时使用的文件传输方式；选择“通过本地文件路径发送文件”时，如果 Koishi 运行在 Docker 环境中，需要将 Koishi 的数据目录以相同路径挂载到 OneBot 容器中，确保 OneBot 能够访问到对应文件',
+      publicBaseUrl: 'HTTP(S) 文件链接的公开基础地址，留空时使用 Koishi server.selfUrl',
+      password: 'ZIP 默认密码；留空则不加密，PDF 不支持密码',
+      fileName: '导出文件名模板，可使用 {{name}} 和 {{id}}',
+      retryCount: 'JMComic API 和图片下载失败时的重试次数',
+      concurrentDownloadLimit: '单个下载任务内同时下载图片的最大数量',
+      concurrentDecodeLimit: '单个下载任务内同时解密图片的最大数量',
+      concurrentTaskLimit: '同时处理的整本下载任务数量',
+      zipLevel: 'ZIP 压缩等级，0 最快但体积较大，9 最慢但体积较小',
+      cache: '是否保留下载过程中的原图、解密图和导出文件缓存；缓存会按文件过期时间自动清理',
+      fileExpireHours: '下载文件和缓存的保留小时数，超过后会自动清理',
+      debug: '是否输出更多调试日志',
+      searchTool: 'JMComic 搜索工具',
+      infoTool: 'JMComic 查询工具',
+      downloadTool: 'JMComic 下载工具',
+      taskStatusTool: '查询下载任务状态工具'
     }
 
     for (const [key, description] of Object.entries(descriptions)) {
@@ -81,8 +96,26 @@ describe('Config schema', () => {
     expect(getOption(schema, defaultFormat, 'zip').meta?.description).toBe('ZIP 压缩包')
 
     const fileMethod = getField(schema, 'fileMethod')
-    expect(getOption(schema, fileMethod, 'buffer').meta?.description).toBe('通过消息缓冲发送文件；不需要共享 Koishi 数据目录。')
-    expect(getOption(schema, fileMethod, 'file').meta?.description).toBe('通过本地文件路径发送文件；Docker 部署时需把 Koishi 数据目录以相同路径映射到 OneBot/NapCat。')
-    expect(getOption(schema, fileMethod, 'url').meta?.description).toBe('生成 HTTP(S) 文件链接并返回给 AI，不主动发送文件。')
+    expect(getOption(schema, fileMethod, 'buffer').meta?.description).toBe('通过消息缓冲发送文件')
+    expect(getOption(schema, fileMethod, 'file').meta?.description).toBe('通过本地文件路径发送文件')
+    expect(getOption(schema, fileMethod, 'url').meta?.description).toBe('生成 HTTP(S) 文件链接并返回给 AI')
+  })
+
+  it('does not expose the old global tool switch', () => {
+    expect(hasField(toSchemaJson(), 'enableTools')).toBe(false)
+  })
+
+  it('lists every ChatLuna tool as a collapsed frontend option', () => {
+    const schema = toSchemaJson()
+    const toolKeys = ['searchTool', 'infoTool', 'downloadTool', 'taskStatusTool']
+
+    for (const key of toolKeys) {
+      const field = getField(schema, key)
+      expect(field.meta?.collapse).toBe(true)
+      expect(Object.keys(field.dict ?? {})).toEqual(['enabled', 'toolName', 'description'])
+      expect(getNestedField(schema, key, 'enabled').meta?.description).toBe('注册 ChatLuna 工具')
+      expect(getNestedField(schema, key, 'toolName').meta?.description).toBe('工具名称')
+      expect(getNestedField(schema, key, 'description').meta?.description).toBe('工具描述')
+    }
   })
 })

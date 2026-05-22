@@ -8,7 +8,7 @@ import { h, type Session } from 'koishi'
 import type { ChatLunaService } from 'koishi-plugin-chatluna/services/chat'
 import type { ChatLunaTool, ChatLunaToolRunnable } from 'koishi-plugin-chatluna/llm-core/platform/types'
 import { z } from 'zod'
-import type { Config } from '../config'
+import type { Config, ToolConfigKey } from '../config'
 import type { JmClient } from '../jm/client'
 import type { DownloadAlbumInput, DownloadAlbumResult } from '../task/downloader'
 import type { TaskQueue } from '../task/queue'
@@ -51,26 +51,46 @@ export interface RegisterToolsOptions {
   config: Config
 }
 
-// 注册 JMComic 的四个 ChatLuna 工具，并返回对应注销函数。
+interface ToolRegistration {
+  key: ToolConfigKey
+  createTool: () => StructuredTool<any, any, any, string>
+}
+
+// 注册 JMComic 的 ChatLuna 工具，并返回对应注销函数。
 export function registerChatLunaTools(options: RegisterToolsOptions): ToolDispose[] {
-  return [
-    options.chatluna.platform.registerTool(
-      'jmcomic_search',
-      createChatLunaTool(() => new JmSearchTool(options.client))
-    ),
-    options.chatluna.platform.registerTool(
-      'jmcomic_info',
-      createChatLunaTool(() => new JmInfoTool(options.client))
-    ),
-    options.chatluna.platform.registerTool(
-      'jmcomic_download',
-      createChatLunaTool(() => new JmDownloadTool(options.queue, options.config))
-    ),
-    options.chatluna.platform.registerTool(
-      'jmcomic_task_status',
-      createChatLunaTool(() => new JmTaskStatusTool(options.queue))
-    )
+  const registrations: ToolRegistration[] = [
+    {
+      key: 'searchTool',
+      createTool: () => new JmSearchTool(options.client)
+    },
+    {
+      key: 'infoTool',
+      createTool: () => new JmInfoTool(options.client)
+    },
+    {
+      key: 'downloadTool',
+      createTool: () => new JmDownloadTool(options.queue, options.config)
+    },
+    {
+      key: 'taskStatusTool',
+      createTool: () => new JmTaskStatusTool(options.queue)
+    }
   ]
+
+  return registrations.flatMap((registration) => {
+    const toolConfig = options.config[registration.key]
+    if (!toolConfig.enabled) return []
+
+    return options.chatluna.platform.registerTool(
+      toolConfig.toolName,
+      createChatLunaTool(() => {
+        const tool = registration.createTool()
+        tool.name = toolConfig.toolName
+        tool.description = toolConfig.description
+        return tool
+      })
+    )
+  })
 }
 
 // 搜索 JMComic 本子并返回模型可读的 JSON。

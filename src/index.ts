@@ -18,63 +18,82 @@ export const inject = {
   optional: ['chatluna', 'server']
 }
 
+function toolConfigSchema(defaultTool: PluginConfig['searchTool']) {
+  return Schema.object({
+    enabled: Schema.boolean()
+      .description('注册 ChatLuna 工具')
+      .default(defaultTool.enabled),
+    toolName: Schema.string()
+      .description('工具名称')
+      .default(defaultTool.toolName),
+    description: Schema.string()
+      .description('工具描述')
+      .default(defaultTool.description)
+  }).collapse()
+}
+
 export const Config: Schema<PluginConfig> = Schema.object({
-  enableTools: Schema.boolean()
-    .description('是否向 ChatLuna 注册 JMComic 搜索、详情和下载工具。')
-    .default(defaultConfig.enableTools),
+  searchTool: toolConfigSchema(defaultConfig.searchTool)
+    .description('JMComic 搜索工具'),
+  infoTool: toolConfigSchema(defaultConfig.infoTool)
+    .description('JMComic 查询工具'),
+  downloadTool: toolConfigSchema(defaultConfig.downloadTool)
+    .description('JMComic 下载工具'),
+  taskStatusTool: toolConfigSchema(defaultConfig.taskStatusTool)
+    .description('查询下载任务状态工具'),
   defaultFormat: Schema.union([
     Schema.const('pdf').description('PDF 文件'),
     Schema.const('zip').description('ZIP 压缩包')
   ])
-    .description('没有在工具调用中指定格式时使用的默认导出格式。')
+    .description('没有在工具调用中指定格式时使用的默认导出格式')
     .default(defaultConfig.defaultFormat),
   fileMethod: Schema.union([
-    Schema.const('buffer').description('通过消息缓冲发送文件；不需要共享 Koishi 数据目录。'),
-    Schema.const('file').description('通过本地文件路径发送文件；Docker 部署时需把 Koishi 数据目录以相同路径映射到 OneBot/NapCat。'),
-    Schema.const('url').description('生成 HTTP(S) 文件链接并返回给 AI，不主动发送文件。')
+    Schema.const('buffer').description('通过消息缓冲发送文件'),
+    Schema.const('file').description('通过本地文件路径发送文件'),
+    Schema.const('url').description('生成 HTTP(S) 文件链接并返回给 AI')
   ])
-    .description('发送下载结果时使用的文件传输方式；URL 模式会生成 HTTP(S) 下载链接返回给 AI。')
+    .description('发送下载结果时使用的文件传输方式；选择“通过本地文件路径发送文件”时，如果 Koishi 运行在 Docker 环境中，需要将 Koishi 的数据目录以相同路径挂载到 OneBot 容器中，确保 OneBot 能够访问到对应文件')
     .default(defaultConfig.fileMethod),
-  publicBaseUrl: Schema.string().description('HTTP(S) 文件链接的公开基础地址，留空时使用 Koishi server.selfUrl。'),
-  password: Schema.string().description('ZIP 默认密码；留空则不加密，PDF 不支持密码。'),
+  publicBaseUrl: Schema.string().description('HTTP(S) 文件链接的公开基础地址，留空时使用 Koishi server.selfUrl'),
+  password: Schema.string().description('ZIP 默认密码；留空则不加密，PDF 不支持密码'),
   fileName: Schema.string()
-    .description('导出文件名模板，可使用 {{name}} 和 {{id}}。')
+    .description('导出文件名模板，可使用 {{name}} 和 {{id}}')
     .default(defaultConfig.fileName),
   retryCount: Schema.number()
-    .description('JMComic API 和图片下载失败时的重试次数。')
+    .description('JMComic API 和图片下载失败时的重试次数')
     .min(1)
     .max(10)
     .default(defaultConfig.retryCount),
   concurrentDownloadLimit: Schema.number()
-    .description('单个下载任务内同时下载图片的最大数量。')
+    .description('单个下载任务内同时下载图片的最大数量')
     .min(1)
     .max(20)
     .default(defaultConfig.concurrentDownloadLimit),
   concurrentDecodeLimit: Schema.number()
-    .description('单个下载任务内同时解密图片的最大数量。')
+    .description('单个下载任务内同时解密图片的最大数量')
     .min(1)
     .max(20)
     .default(defaultConfig.concurrentDecodeLimit),
   concurrentTaskLimit: Schema.number()
-    .description('同时处理的整本下载任务数量。')
+    .description('同时处理的整本下载任务数量')
     .min(1)
     .max(5)
     .default(defaultConfig.concurrentTaskLimit),
   zipLevel: Schema.number()
-    .description('ZIP 压缩等级，0 最快但体积较大，9 最慢但体积较小。')
+    .description('ZIP 压缩等级，0 最快但体积较大，9 最慢但体积较小')
     .min(0)
     .max(9)
     .default(defaultConfig.zipLevel),
   cache: Schema.boolean()
-    .description('是否保留下载过程中的原图、解密图和导出文件缓存；缓存会按文件过期时间自动清理。')
+    .description('是否保留下载过程中的原图、解密图和导出文件缓存；缓存会按文件过期时间自动清理')
     .default(defaultConfig.cache),
   fileExpireHours: Schema.number()
-    .description('下载文件和缓存的保留小时数，超过后会自动清理。')
+    .description('下载文件和缓存的保留小时数，超过后会自动清理')
     .min(1)
     .max(720)
     .default(defaultConfig.fileExpireHours),
   debug: Schema.boolean()
-    .description('是否输出更多调试日志。')
+    .description('是否输出更多调试日志')
     .default(defaultConfig.debug)
 })
 
@@ -161,8 +180,6 @@ export function apply(ctx: Context, config: PluginConfig) {
   if (config.debug) {
     logger.info('chatluna-jmcomic loaded')
   }
-
-  if (!config.enableTools) return
 
   ctx.inject(['chatluna'], (injectedCtx) => {
     const disposers = registerChatLunaTools({
