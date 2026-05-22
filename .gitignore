@@ -2,6 +2,7 @@
 # 这些文件由安装、构建或测试命令生成，不应提交。
 node_modules/
 lib/
+.yarn/
 docs/
 coverage/
 .tmp-*/

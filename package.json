@@ -2,6 +2,7 @@
   "name": "koishi-plugin-chatluna-jmcomic",
   "description": "为 ChatLuna 提供 JMComic 搜索和整本下载 PDF/ZIP 工具的 Koishi 插件。",
   "version": "0.0.11",
+  "packageManager": "yarn@4.1.1",
   "main": "lib/index.js",
   "typings": "lib/index.d.ts",
   "files": [
@@ -14,7 +15,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "prepack": "npm run build",
+    "prepack": "yarn build",
     "test": "vitest run --passWithNoTests",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
@@ -41,7 +42,9 @@
     "@types/archiver": "^6.0.3",
     "@types/node": "^20.11.0",
     "@types/pdfkit": "^0.17.6",
+    "koishi": "^4.18.0",
     "koishi-plugin-chatluna": "^1.4.0-alpha.2",
+    "schemastery": "^3.16.1",
     "typescript": "^5.3.3",
     "vitest": "^1.6.0"
   },
