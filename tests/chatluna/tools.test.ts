@@ -371,6 +371,62 @@ describe('JmDownloadTool', () => {
     expect(result.message).toEqual(expect.any(String))
   })
 
+  it('一次下载多个本子时分别入队并返回任务列表', async () => {
+    const session = { send: vi.fn() } as unknown as Session
+    const add = vi.fn()
+      .mockReturnValueOnce({ taskId: 21, pendingAhead: 0, queuePosition: 1 })
+      .mockReturnValueOnce({ taskId: 22, pendingAhead: 1, queuePosition: 2 })
+    const tool = new JmDownloadTool(
+      { add } as unknown as TaskQueue<DownloadAlbumInput & { session?: Session }, DownloadAlbumResult>,
+      createConfig({ defaultFormat: 'zip', password: 'default-password' })
+    )
+
+    const result = parseToolResult(await tool.invoke(
+      { albumIds: ['123', '456'], format: 'pdf' },
+      { configurable: { session } } as never
+    ))
+
+    expect(add).toHaveBeenCalledTimes(2)
+    expect(add).toHaveBeenNthCalledWith(1, {
+      albumId: '123',
+      format: 'pdf',
+      password: 'default-password',
+      session
+    })
+    expect(add).toHaveBeenNthCalledWith(2, {
+      albumId: '456',
+      format: 'pdf',
+      password: 'default-password',
+      session
+    })
+    expect(result).toEqual({
+      ok: true,
+      status: 'pending',
+      taskIds: [21, 22],
+      tasks: [
+        { albumId: '123', taskId: 21, pendingAhead: 0, queuePosition: 1 },
+        { albumId: '456', taskId: 22, pendingAhead: 1, queuePosition: 2 }
+      ],
+      message: '下载任务已加入队列，完成后会自动发送文件。'
+    })
+  })
+
+  it('传入重复本子 ID 时只入队一次', async () => {
+    const add = vi.fn(() => ({
+      taskId: 23,
+      pendingAhead: 0,
+      queuePosition: 1
+    }))
+    const tool = new JmDownloadTool({ add } as never, createConfig())
+
+    const result = parseToolResult(await tool.invoke({ albumIds: ['123', '123', '456'], albumId: '123' }))
+
+    expect(add).toHaveBeenCalledTimes(2)
+    expect(add).toHaveBeenNthCalledWith(1, expect.objectContaining({ albumId: '123' }))
+    expect(add).toHaveBeenNthCalledWith(2, expect.objectContaining({ albumId: '456' }))
+    expect(result.taskIds).toEqual([23, 23])
+  })
+
   it('URL 模式入队后提示 AI 查询任务状态', async () => {
     const add = vi.fn(() => ({
       taskId: 2,

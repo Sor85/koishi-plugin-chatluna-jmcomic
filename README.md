@@ -6,7 +6,7 @@
 - `jmcomic_search`：按关键词搜索 JMComic 本子。
 - `jmcomic_browse`：按分类、时间范围和排序方式浏览 JMComic 本子。
 - `jmcomic_info`：查询指定本子的详情信息。
-- `jmcomic_download`：下载整本内容并生成 PDF 或 ZIP 文件。
+- `jmcomic_download`：下载一个或多个整本内容并生成 PDF 或 ZIP 文件。
 - `jmcomic_task_status`：查询下载任务状态。
 
 ## 说明
@@ -14,7 +14,8 @@
 - 插件为纯 Koishi 实现，不需要额外部署 Python 后端。
 - PDF 和 ZIP 均支持可选密码。
 - 下载默认通过任务队列处理，适合避免长时间任务阻塞会话。
-- `fileMethod=url` 时，`jmcomic_download` 会返回短数字任务 ID，AI 需要继续调用 `jmcomic_task_status` 等待结果；状态工具默认最多等待 3 分钟，完成后返回 `fileUrl`。
+- `jmcomic_download` 支持传入单个 `albumId`，也支持传入 `albumIds` 一次性提交多个本子下载任务。
+- `fileMethod=url` 时，`jmcomic_download` 会返回短数字任务 ID；批量下载会返回多个任务 ID，AI 需要继续调用 `jmcomic_task_status` 分别等待结果；状态工具默认最多等待 3 分钟，完成后返回 `fileUrl`。
 
 ## 配置建议
 

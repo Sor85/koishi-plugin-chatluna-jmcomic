@@ -31,9 +31,12 @@ const infoSchema = z.object({
 })
 
 const downloadSchema = z.object({
-  albumId: z.string().regex(/^\d+$/),
+  albumId: z.string().regex(/^\d+$/).optional(),
+  albumIds: z.array(z.string().regex(/^\d+$/)).min(1).max(10).optional(),
   format: z.enum(['pdf', 'zip']).optional(),
   password: z.string().optional()
+}).refine((input) => input.albumId || input.albumIds?.length, {
+  message: 'albumId 或 albumIds 至少需要提供一个'
 })
 
 const taskStatusSchema = z.object({
@@ -199,7 +202,7 @@ export class JmInfoTool extends StructuredTool<any, InfoToolInput, any, string> 
 // 把 JMComic 下载任务加入队列并返回任务信息。
 export class JmDownloadTool extends StructuredTool<any, DownloadToolInput, any, string> {
   name = 'jmcomic_download'
-  description = '将 JMComic 本子下载为 PDF 或 ZIP，任务完成后按配置发送文件或生成链接。'
+  description = '将一个或多个 JMComic 本子下载为 PDF 或 ZIP，任务完成后按配置发送文件或生成链接。'
   schema = downloadSchema
 
   constructor(
@@ -218,12 +221,38 @@ export class JmDownloadTool extends StructuredTool<any, DownloadToolInput, any, 
     const password = input.password ?? this.config.password
 
     const session = getSession(parentConfig)
-    const added = this.queue.add({
-      albumId: input.albumId,
-      format,
-      password,
-      session
+    const albumIds = normalizeAlbumIds(input)
+    const tasks = albumIds.map((albumId) => {
+      const added = this.queue.add({
+        albumId,
+        format,
+        password,
+        session
+      })
+
+      return {
+        albumId,
+        taskId: added.taskId,
+        pendingAhead: added.pendingAhead,
+        queuePosition: added.queuePosition
+      }
     })
+
+    const message = this.config.fileMethod === 'url'
+      ? 'Task submitted. MUST call jmcomic_task_status with each numeric taskId to wait for the final fileUrl (default wait: 3 minutes).'
+      : '下载任务已加入队列，完成后会自动发送文件。'
+
+    if (tasks.length > 1) {
+      return JSON.stringify({
+        ok: true,
+        status: 'pending',
+        taskIds: tasks.map((task) => task.taskId),
+        tasks,
+        message
+      })
+    }
+
+    const [added] = tasks
 
     return JSON.stringify({
       ok: true,
@@ -233,7 +262,7 @@ export class JmDownloadTool extends StructuredTool<any, DownloadToolInput, any, 
       queuePosition: added.queuePosition,
       message: this.config.fileMethod === 'url'
         ? 'Task submitted. MUST call jmcomic_task_status with this numeric taskId to wait for the final fileUrl (default wait: 3 minutes).'
-        : '下载任务已加入队列，完成后会自动发送文件。'
+        : message
     })
   }
 }
@@ -292,6 +321,13 @@ export async function sendDownloadResult(
 
 function getSession(parentConfig?: ToolRunnableConfig): Session | undefined {
   return (parentConfig as ChatLunaToolRunnable | undefined)?.configurable?.session
+}
+
+function normalizeAlbumIds(input: DownloadToolInput): string[] {
+  return [...new Set([
+    ...(input.albumId ? [input.albumId] : []),
+    ...(input.albumIds ?? [])
+  ])]
 }
 
 function formatSearchItem(item: {

@@ -66,7 +66,7 @@ export const defaultConfig: Config = {
   downloadTool: {
     enabled: true,
     toolName: 'jmcomic_download',
-    description: '将 JMComic 本子下载为 PDF 或 ZIP，任务完成后按配置发送文件或生成链接。'
+    description: '将一个或多个 JMComic 本子下载为 PDF 或 ZIP，任务完成后按配置发送文件或生成链接。'
   },
   taskStatusTool: {
     enabled: true,
