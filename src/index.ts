@@ -71,6 +71,11 @@ export const Config: Schema<PluginConfig> = Schema.object({
     .min(0)
     .max(1048576)
     .default(defaultConfig.minimumFreeDiskMb),
+  maxDownloadPages: Schema.number()
+    .description('单个本子允许下载的最大页数，超过后会在下载图片前拒绝任务')
+    .min(1)
+    .max(10000)
+    .default(defaultConfig.maxDownloadPages),
   concurrentDownloadLimit: Schema.number()
     .description('单个下载任务内同时下载图片的最大数量')
     .min(1)

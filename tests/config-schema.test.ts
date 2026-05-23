@@ -64,6 +64,7 @@ describe('Config schema', () => {
     expect(defaultConfig.cache).toBe(true)
     expect(defaultConfig.fileExpireHours).toBe(24)
     expect(defaultConfig.returnPasswordToAI).toBe(true)
+    expect(defaultConfig.maxDownloadPages).toBe(300)
   })
 
   it('provides Chinese descriptions for every frontend option', () => {
@@ -76,6 +77,7 @@ describe('Config schema', () => {
       fileName: '导出文件名模板，可使用 {{name}} 和 {{id}}',
       retryCount: 'JMComic API 和图片下载失败时的重试次数',
       minimumFreeDiskMb: '开始下载前要求下载目录所在磁盘至少保留的可用空间，设为 0 可关闭检查',
+      maxDownloadPages: '单个本子允许下载的最大页数，超过后会在下载图片前拒绝任务',
       concurrentDownloadLimit: '单个下载任务内同时下载图片的最大数量',
       concurrentDecodeLimit: '单个下载任务内同时解密图片的最大数量',
       concurrentTaskLimit: '同时处理的整本下载任务数量',

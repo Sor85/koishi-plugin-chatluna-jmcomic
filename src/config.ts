@@ -19,6 +19,7 @@ export interface Config {
   fileName: string
   retryCount: number
   minimumFreeDiskMb: number
+  maxDownloadPages: number
   concurrentDownloadLimit: number
   concurrentDecodeLimit: number
   concurrentTaskLimit: number
@@ -40,6 +41,7 @@ export const defaultConfig: Config = {
   fileName: '{{name}} ({{id}})',
   retryCount: 5,
   minimumFreeDiskMb: 500,
+  maxDownloadPages: 300,
   concurrentDownloadLimit: 8,
   concurrentDecodeLimit: 4,
   concurrentTaskLimit: 1,

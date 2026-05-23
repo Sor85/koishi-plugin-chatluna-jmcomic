@@ -186,6 +186,19 @@ describe('AlbumDownloader', () => {
     expect(client.getAlbumById).not.toHaveBeenCalled()
   })
 
+  it('rejects download when album pages exceed the configured limit', async () => {
+    const images = Array.from({ length: 301 }, (_, index) => `${String(index + 1).padStart(5, '0')}.png`)
+    const data = toArrayBuffer(await createImageBuffer())
+    const client = createClient(createAlbum([createPhoto('123', images)]), data)
+    const downloader = createDownloader(client, { maxDownloadPages: 300 })
+
+    await expect(downloader.download({ albumId: '123', format: 'pdf' }))
+      .rejects.toThrow('本子页数过多')
+    expect(client.getAlbumById).toHaveBeenCalledWith('123')
+    expect(client.requestScrambleId).not.toHaveBeenCalled()
+    expect(client.downloadImage).not.toHaveBeenCalled()
+  })
+
   it('keeps decoded image paths in album image order', async () => {
     const data = toArrayBuffer(await createImageBuffer())
     const album = createAlbum([

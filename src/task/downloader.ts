@@ -48,6 +48,7 @@ export class AlbumDownloader {
     await this.ensureFreeDiskSpace()
     const album = await this.client.getAlbumById(input.albumId)
     this.validateAlbum(album)
+    this.validatePageLimit(album)
 
     const albumDir = join(this.root, 'album', album.id)
     const outputDir = join(albumDir, 'output')
@@ -113,6 +114,13 @@ export class AlbumDownloader {
       if (photo.images.length === 0) {
         throw new ArtifactError(`章节无图片：${photo.id}`)
       }
+    }
+  }
+
+  private validatePageLimit(album: JmAlbumEntity): void {
+    const pageCount = album.photos.reduce((total, photo) => total + photo.images.length, 0)
+    if (pageCount > this.config.maxDownloadPages) {
+      throw new ArtifactError(`本子页数过多：${pageCount} 页，最多允许 ${this.config.maxDownloadPages} 页`)
     }
   }
 
