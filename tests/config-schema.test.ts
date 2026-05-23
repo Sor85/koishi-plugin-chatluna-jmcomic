@@ -86,6 +86,7 @@ describe('Config schema', () => {
     expect(defaultConfig.returnPasswordToAI).toBe(true)
     expect(defaultConfig.maxDownloadPages).toBe(300)
     expect(defaultConfig.minimumFreeDiskMb).toBe(3000)
+    expect(defaultConfig.allowAIChangeFormat).toBe(true)
   })
 
   it('provides Chinese descriptions for every frontend option', () => {
@@ -99,6 +100,7 @@ describe('Config schema', () => {
       retryCount: 'JMComic API 和图片下载失败时的重试次数',
       minimumFreeDiskMb: '下载目录所在磁盘最少的可用空间(MB) ， 0 为关闭',
       maxDownloadPages: '单个本子允许下载的最大页数',
+      allowAIChangeFormat: '是否允许模型自行更改默认导出格式',
       concurrentDownloadLimit: '单个下载任务内同时下载图片的最大数量',
       concurrentDecodeLimit: '单个下载任务内同时解密图片的最大数量',
       concurrentTaskLimit: '同时处理的整本下载任务数量',
@@ -153,6 +155,7 @@ describe('Config schema', () => {
       'defaultFormat',
       'fileName',
       'password',
+      'allowAIChangeFormat',
       'zipLevel',
       'maxDownloadPages',
       'minimumFreeDiskMb',

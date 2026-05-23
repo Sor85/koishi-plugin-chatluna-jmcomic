@@ -30,14 +30,30 @@ const infoSchema = z.object({
   albumId: z.string().regex(/^\d+$/)
 })
 
-const downloadSchema = z.object({
+const downloadBaseSchema = z.object({
   albumId: z.string().regex(/^\d+$/).optional(),
   albumIds: z.array(z.string().regex(/^\d+$/)).min(1).max(10).optional(),
-  format: z.enum(['pdf', 'zip']).optional(),
   password: z.string().optional()
-}).refine((input) => input.albumId || input.albumIds?.length, {
-  message: 'albumId 或 albumIds 至少需要提供一个'
 })
+
+function createDownloadSchema(allowFormat: boolean) {
+  const schema = allowFormat
+    ? downloadBaseSchema.extend({ format: z.enum(['pdf', 'zip']).optional() })
+    : downloadBaseSchema
+
+  return schema.refine((input) => input.albumId || input.albumIds?.length, {
+    message: 'albumId 或 albumIds 至少需要提供一个'
+  })
+}
+
+type DownloadToolSchema = ReturnType<typeof createDownloadSchema>
+
+interface DownloadToolInputForSchema {
+  albumId?: string
+  albumIds?: string[]
+  format?: 'pdf' | 'zip'
+  password?: string
+}
 
 const taskStatusSchema = z.object({
   taskId: z.coerce.number().int().min(1),
@@ -47,7 +63,6 @@ const taskStatusSchema = z.object({
 type SearchToolInput = z.infer<typeof searchSchema>
 type BrowseToolInput = z.infer<typeof browseSchema>
 type InfoToolInput = z.infer<typeof infoSchema>
-type DownloadToolInput = z.infer<typeof downloadSchema>
 type TaskStatusToolInput = z.infer<typeof taskStatusSchema>
 
 const defaultTaskStatusWaitMs = 3 * 60 * 1000
@@ -200,24 +215,27 @@ export class JmInfoTool extends StructuredTool<any, InfoToolInput, any, string> 
 }
 
 // 把 JMComic 下载任务加入队列并返回任务信息。
-export class JmDownloadTool extends StructuredTool<any, DownloadToolInput, any, string> {
+export class JmDownloadTool extends StructuredTool<any, DownloadToolInputForSchema, any, string> {
   name = 'jmcomic_download'
   description = '将一个或多个 JMComic 本子下载为 PDF 或 ZIP，任务完成后按配置发送文件或生成链接。'
-  schema = downloadSchema
+  schema: DownloadToolSchema
 
   constructor(
     private queue: TaskQueue<DownloadAlbumInput & { session?: Session }, DownloadAlbumResult>,
     private config: Config
   ) {
     super()
+    this.schema = createDownloadSchema(config.allowAIChangeFormat)
   }
 
   protected async _call(
-    input: DownloadToolInput,
+    input: DownloadToolInputForSchema,
     _runManager?: unknown,
     parentConfig?: ToolRunnableConfig
   ): Promise<string> {
-    const format = input.format ?? this.config.defaultFormat
+    const format = this.config.allowAIChangeFormat
+      ? input.format ?? this.config.defaultFormat
+      : this.config.defaultFormat
     const password = input.password ?? this.config.password
 
     const session = getSession(parentConfig)
@@ -323,7 +341,7 @@ function getSession(parentConfig?: ToolRunnableConfig): Session | undefined {
   return (parentConfig as ChatLunaToolRunnable | undefined)?.configurable?.session
 }
 
-function normalizeAlbumIds(input: DownloadToolInput): string[] {
+function normalizeAlbumIds(input: DownloadToolInputForSchema): string[] {
   return [...new Set([
     ...(input.albumId ? [input.albumId] : []),
     ...(input.albumIds ?? [])

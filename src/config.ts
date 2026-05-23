@@ -17,6 +17,7 @@ export interface Config {
   publicBaseUrl?: string
   password?: string
   fileName: string
+  allowAIChangeFormat: boolean
   retryCount: number
   minimumFreeDiskMb: number
   maxDownloadPages: number
@@ -39,6 +40,7 @@ export const defaultConfig: Config = {
   defaultFormat: 'pdf',
   fileMethod: 'buffer',
   fileName: '{{name}} ({{id}})',
+  allowAIChangeFormat: true,
   retryCount: 5,
   minimumFreeDiskMb: 3000,
   maxDownloadPages: 300,

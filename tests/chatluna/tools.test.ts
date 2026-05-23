@@ -57,6 +57,15 @@ function parseToolResult(value: string) {
   return JSON.parse(value) as Record<string, unknown>
 }
 
+function getObjectShapeKeys(schema: unknown): string[] {
+  let current = schema as { shape?: Record<string, unknown>; innerType?: () => unknown }
+  while (!current.shape && current.innerType) {
+    current = current.innerType() as { shape?: Record<string, unknown>; innerType?: () => unknown }
+  }
+
+  return Object.keys(current.shape ?? {})
+}
+
 afterEach(() => {
   vi.restoreAllMocks()
 })
@@ -369,6 +378,39 @@ describe('JmDownloadTool', () => {
       queuePosition: 3
     })
     expect(result.message).toEqual(expect.any(String))
+  })
+
+  it('默认允许 AI 在下载工具中指定导出格式', () => {
+    const tool = new JmDownloadTool({ add: vi.fn() } as never, createConfig())
+
+    expect(getObjectShapeKeys(tool.schema)).toContain('format')
+  })
+
+  it('关闭后不向 AI 暴露导出格式字段并始终使用默认格式', async () => {
+    const add = vi.fn(() => ({
+      taskId: 12,
+      pendingAhead: 0,
+      queuePosition: 1
+    }))
+    const tool = new JmDownloadTool(
+      { add } as never,
+      createConfig({ allowAIChangeFormat: false, defaultFormat: 'zip' })
+    )
+
+    const result = parseToolResult(await tool.invoke({ albumId: '123', format: 'pdf' }))
+
+    expect(getObjectShapeKeys(tool.schema)).not.toContain('format')
+    expect(add).toHaveBeenCalledWith({
+      albumId: '123',
+      format: 'zip',
+      password: undefined,
+      session: undefined
+    })
+    expect(result).toMatchObject({
+      ok: true,
+      taskId: 12,
+      status: 'pending'
+    })
   })
 
   it('一次下载多个本子时分别入队并返回任务列表', async () => {

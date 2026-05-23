@@ -35,10 +35,11 @@
 - `downloadTool`：下载工具设置，可配置开关、工具名称和工具描述。
 - `taskStatusTool`：任务状态工具设置，可配置开关、工具名称和工具描述。
 - `defaultFormat`：默认输出格式，可选 `pdf` 或 `zip`。
-- `fileMethod`：文件发送方式，可选 `buffer`、`file` 或 `url`。`buffer` 不需要共享目录；`file` 会把本地文件路径交给平台；`url` 会生成 HTTP(S) 文件链接并返回给 AI。
+- `fileMethod`：文件发送方式，可选 `buffer`、`file` 或 `url`。`buffer` 不需要共享目录；`file` 会把本地文件路径交给平台；`url` 会生成 HTTP(S) 文件链接并返回给模型。
 - `publicBaseUrl`：HTTP(S) 文件链接的公开基础地址；留空时使用 Koishi 的 `server.selfUrl`。
 - `password`：PDF 和 ZIP 默认密码；留空则不加密。
 - `fileName`：输出文件名模板，默认 `{{name}} ({{id}})`。
+- `allowAIChangeFormat`：是否允许模型自行更改默认导出格式，默认开启；关闭后下载工具不会向模型暴露 `format` 参数。
 - `retryCount`：网络请求失败后的重试次数。
 - `minimumFreeDiskMb`：开始下载前要求下载目录所在磁盘至少保留的可用空间，单位 MB，默认 `3000`，设为 `0` 可关闭检查。
 - `maxDownloadPages`：单个本子允许下载的最大页数，超过后会直接拒绝任务，默认 `300`

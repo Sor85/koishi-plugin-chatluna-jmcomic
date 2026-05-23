@@ -56,6 +56,9 @@ export const Config: Schema<PluginConfig> = Schema.intersect([
       .description('导出文件名模板，可使用 {{name}} 和 {{id}}')
       .default(defaultConfig.fileName),
     password: Schema.string().description('PDF 和 ZIP 默认密码；留空则不加密'),
+    allowAIChangeFormat: Schema.boolean()
+      .description('是否允许模型自行更改默认导出格式')
+      .default(defaultConfig.allowAIChangeFormat),
     zipLevel: Schema.number()
       .description('ZIP 压缩等级，0 最快但体积较大，9 最慢但体积较小')
       .min(0)
