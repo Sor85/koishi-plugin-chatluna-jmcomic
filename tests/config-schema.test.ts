@@ -35,15 +35,35 @@ function toSchemaJson(): SchemaJson {
 }
 
 function getField(schema: SchemaJson, key: string): SchemaNode {
-  const root = schema.refs[String(schema.uid)]
-  const id = root.dict?.[key]
+  const id = findFieldId(schema, key)
   if (id === undefined) throw new Error(`missing schema field: ${key}`)
   return schema.refs[String(id)]
 }
 
 function hasField(schema: SchemaJson, key: string): boolean {
+  return findFieldId(schema, key) !== undefined
+}
+
+function getRootGroups(schema: SchemaJson): SchemaNode[] {
   const root = schema.refs[String(schema.uid)]
-  return root.dict?.[key] !== undefined
+  if (root.type === 'intersect') {
+    return (root.list ?? []).map((id) => schema.refs[String(id)])
+  }
+
+  return [root]
+}
+
+function findFieldId(schema: SchemaJson, key: string): number | undefined {
+  for (const group of getRootGroups(schema)) {
+    const id = group.dict?.[key]
+    if (id !== undefined) return id
+  }
+}
+
+function getGroup(schema: SchemaJson, description: string): SchemaNode {
+  const group = getRootGroups(schema).find((item) => item.meta?.description === description)
+  if (!group) throw new Error(`missing schema group: ${description}`)
+  return group
 }
 
 function getOption(schema: SchemaJson, field: SchemaNode, value: string): SchemaNode {
@@ -65,26 +85,27 @@ describe('Config schema', () => {
     expect(defaultConfig.fileExpireHours).toBe(24)
     expect(defaultConfig.returnPasswordToAI).toBe(true)
     expect(defaultConfig.maxDownloadPages).toBe(300)
+    expect(defaultConfig.minimumFreeDiskMb).toBe(3000)
   })
 
   it('provides Chinese descriptions for every frontend option', () => {
     const schema = toSchemaJson()
     const descriptions: Record<string, string> = {
-      defaultFormat: '没有在工具调用中指定格式时使用的默认导出格式',
+      defaultFormat: '默认导出格式',
       fileMethod: '发送下载结果时使用的文件传输方式；选择“通过本地文件路径发送文件”时，如果 Koishi 运行在 Docker 环境中，需要将 Koishi 的数据目录以相同路径挂载到 OneBot 容器中，确保 OneBot 能够访问到对应文件',
       publicBaseUrl: 'HTTP(S) 文件链接的公开基础地址，留空时使用 Koishi server.selfUrl',
       password: 'PDF 和 ZIP 默认密码；留空则不加密',
       fileName: '导出文件名模板，可使用 {{name}} 和 {{id}}',
       retryCount: 'JMComic API 和图片下载失败时的重试次数',
-      minimumFreeDiskMb: '开始下载前要求下载目录所在磁盘至少保留的可用空间，设为 0 可关闭检查',
-      maxDownloadPages: '单个本子允许下载的最大页数，超过后会在下载图片前拒绝任务',
+      minimumFreeDiskMb: '下载目录所在磁盘最少的可用空间(MB) ， 0 为关闭',
+      maxDownloadPages: '单个本子允许下载的最大页数',
       concurrentDownloadLimit: '单个下载任务内同时下载图片的最大数量',
       concurrentDecodeLimit: '单个下载任务内同时解密图片的最大数量',
       concurrentTaskLimit: '同时处理的整本下载任务数量',
       zipLevel: 'ZIP 压缩等级，0 最快但体积较大，9 最慢但体积较小',
-      cache: '是否保留下载过程中的原图、解密图和导出文件缓存；缓存会按文件过期时间自动清理',
-      fileExpireHours: '下载文件和缓存的保留小时数，超过后会自动清理',
-      returnPasswordToAI: 'ZIP 使用密码时，在任务状态工具结果中返回密码给 AI',
+      cache: '是否保留下载过程中的原图、解密图和导出文件缓存',
+      fileExpireHours: '下载文件和缓存的保留小时数',
+      returnPasswordToAI: '使用密码时，在任务状态工具结果中返回密码给模型',
       debug: '是否输出更多调试日志',
       searchTool: 'JMComic 搜索工具',
       browseTool: 'JMComic 分类浏览工具',
@@ -104,11 +125,52 @@ describe('Config schema', () => {
     const fileMethod = getField(schema, 'fileMethod')
     expect(getOption(schema, fileMethod, 'buffer').meta?.description).toBe('通过消息缓冲发送文件')
     expect(getOption(schema, fileMethod, 'file').meta?.description).toBe('通过本地文件路径发送文件')
-    expect(getOption(schema, fileMethod, 'url').meta?.description).toBe('生成 HTTP(S) 文件链接并返回给 AI')
+    expect(getOption(schema, fileMethod, 'url').meta?.description).toBe('生成 HTTP(S) 文件链接并返回给模型')
   })
 
   it('does not expose the old global tool switch', () => {
     expect(hasField(toSchemaJson(), 'enableTools')).toBe(false)
+  })
+
+  it('groups frontend options into four sections', () => {
+    const schema = toSchemaJson()
+    const groups = getRootGroups(schema)
+
+    expect(groups.map((group) => group.meta?.description)).toEqual([
+      '工具设置',
+      '下载与导出',
+      '发送与缓存',
+      '性能与调试'
+    ])
+    expect(Object.keys(getGroup(schema, '工具设置').dict ?? {})).toEqual([
+      'searchTool',
+      'browseTool',
+      'infoTool',
+      'downloadTool',
+      'taskStatusTool'
+    ])
+    expect(Object.keys(getGroup(schema, '下载与导出').dict ?? {})).toEqual([
+      'defaultFormat',
+      'fileName',
+      'password',
+      'zipLevel',
+      'maxDownloadPages',
+      'minimumFreeDiskMb',
+      'retryCount'
+    ])
+    expect(Object.keys(getGroup(schema, '发送与缓存').dict ?? {})).toEqual([
+      'fileMethod',
+      'publicBaseUrl',
+      'returnPasswordToAI',
+      'cache',
+      'fileExpireHours'
+    ])
+    expect(Object.keys(getGroup(schema, '性能与调试').dict ?? {})).toEqual([
+      'concurrentTaskLimit',
+      'concurrentDownloadLimit',
+      'concurrentDecodeLimit',
+      'debug'
+    ])
   })
 
   it('lists every ChatLuna tool as a collapsed frontend option', () => {

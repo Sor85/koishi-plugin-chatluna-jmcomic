@@ -40,7 +40,7 @@ export const defaultConfig: Config = {
   fileMethod: 'buffer',
   fileName: '{{name}} ({{id}})',
   retryCount: 5,
-  minimumFreeDiskMb: 500,
+  minimumFreeDiskMb: 3000,
   maxDownloadPages: 300,
   concurrentDownloadLimit: 8,
   concurrentDecodeLimit: 4,

@@ -40,7 +40,7 @@
 - `password`：PDF 和 ZIP 默认密码；留空则不加密。
 - `fileName`：输出文件名模板，默认 `{{name}} ({{id}})`。
 - `retryCount`：网络请求失败后的重试次数。
-- `minimumFreeDiskMb`：开始下载前要求下载目录所在磁盘至少保留的可用空间，设为 `0` 可关闭检查。
+- `minimumFreeDiskMb`：开始下载前要求下载目录所在磁盘至少保留的可用空间，单位 MB，默认 `3000`，设为 `0` 可关闭检查。
 - `maxDownloadPages`：单个本子允许下载的最大页数，超过后会直接拒绝任务，默认 `300`
 - `concurrentDownloadLimit`：图片下载并发数。
 - `concurrentDecodeLimit`：图片解码并发数。

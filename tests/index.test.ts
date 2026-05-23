@@ -83,6 +83,7 @@ vi.mock('koishi', () => {
     Schema: {
       boolean: createSchema,
       const: createSchema,
+      intersect: vi.fn((schemas: unknown[]) => schemas[0]),
       number: createSchema,
       object: createSchema,
       string: createSchema,
