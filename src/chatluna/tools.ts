@@ -11,7 +11,7 @@ import { z } from 'zod'
 import type { Config, ToolConfigKey } from '../config'
 import type { BrowseCategory, BrowseOrderBy, BrowseTimeRange, JmClient } from '../jm/client'
 import type { DownloadAlbumInput, DownloadAlbumResult } from '../task/downloader'
-import type { TaskQueue } from '../task/queue'
+import type { QueueTask, TaskQueue } from '../task/queue'
 
 const searchSchema = z.object({
   query: z.string().min(1),
@@ -66,7 +66,7 @@ export type ToolDispose = () => void
 export interface RegisterToolsOptions {
   chatluna: ChatLunaService
   client: JmClient
-  queue: TaskQueue<DownloadAlbumInput & { session?: Session; conversationId?: string }, DownloadAlbumResult>
+  queue: TaskQueue<DownloadAlbumInput & { session?: Session }, DownloadAlbumResult>
   config: Config
 }
 
@@ -209,7 +209,7 @@ export class JmDownloadTool extends StructuredTool<any, DownloadToolInputForSche
   schema: DownloadToolSchema
 
   constructor(
-    private queue: TaskQueue<DownloadAlbumInput & { session?: Session; conversationId?: string }, DownloadAlbumResult>,
+    private queue: TaskQueue<DownloadAlbumInput & { session?: Session }, DownloadAlbumResult>,
     private config: Config
   ) {
     super()
@@ -227,15 +227,13 @@ export class JmDownloadTool extends StructuredTool<any, DownloadToolInputForSche
     const password = input.password ?? this.config.password
 
     const session = getSession(parentConfig)
-    const conversationId = getConversationId(parentConfig)
     const albumIds = normalizeAlbumIds(input)
     const tasks = albumIds.map((albumId) => {
       const added = this.queue.add({
         albumId,
         format,
         password,
-        session,
-        conversationId
+        session
       })
 
       return {
@@ -246,28 +244,21 @@ export class JmDownloadTool extends StructuredTool<any, DownloadToolInputForSche
       }
     })
 
-    const message = '下载任务已加入队列，完成后会自动发送结果。'
+    const results = await Promise.all(tasks.map(async (task) => {
+      const completedTask = await this.queue.waitForTask(task.taskId)
+      return formatDownloadTaskResult(completedTask, task, password)
+    }))
 
     if (tasks.length > 1) {
       return JSON.stringify({
-        ok: true,
-        status: 'pending',
+        ok: results.every((result) => result.ok),
+        status: results.every((result) => result.status === 'completed') ? 'completed' : 'failed',
         taskIds: tasks.map((task) => task.taskId),
-        tasks,
-        message
+        results
       })
     }
 
-    const [added] = tasks
-
-    return JSON.stringify({
-      ok: true,
-      taskId: added.taskId,
-      status: 'pending',
-      pendingAhead: added.pendingAhead,
-      queuePosition: added.queuePosition,
-      message
-    })
+    return JSON.stringify(results[0])
   }
 }
 
@@ -305,15 +296,52 @@ function getSession(parentConfig?: ToolRunnableConfig): Session | undefined {
   return (parentConfig as ChatLunaToolRunnable | undefined)?.configurable?.session
 }
 
-function getConversationId(parentConfig?: ToolRunnableConfig): string | undefined {
-  return (parentConfig as ChatLunaToolRunnable | undefined)?.configurable?.conversationId
-}
-
 function normalizeAlbumIds(input: DownloadToolInputForSchema): string[] {
   return [...new Set([
     ...(input.albumId ? [input.albumId] : []),
     ...(input.albumIds ?? [])
   ])]
+}
+
+function formatDownloadTaskResult(
+  task: QueueTask<DownloadAlbumInput & { session?: Session }, DownloadAlbumResult> | undefined,
+  added: {
+    albumId: string
+    taskId: number
+  },
+  password: string | undefined
+): Record<string, unknown> {
+  if (!task) {
+    return {
+      ok: false,
+      taskId: added.taskId,
+      status: 'failed',
+      albumId: added.albumId,
+      error: '任务不存在'
+    }
+  }
+
+  if (task.status === 'completed' && task.result) {
+    const output: Record<string, unknown> = {
+      ok: true,
+      taskId: task.id,
+      status: 'completed',
+      albumId: task.result.albumId,
+      title: task.result.title,
+      fileName: task.result.fileName,
+      fileUrl: task.result.fileUrl ?? null
+    }
+    if (password) output.password = password
+    return output
+  }
+
+  return {
+    ok: false,
+    taskId: task.id,
+    status: 'failed',
+    albumId: task.input.albumId,
+    error: task.error ?? '下载任务未完成'
+  }
 }
 
 function formatSearchItem(item: {

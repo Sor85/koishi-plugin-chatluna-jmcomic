@@ -12,13 +12,13 @@
 
 - 插件为纯 Koishi 实现，不需要额外部署 Python 后端。
 - PDF 和 ZIP 均支持可选密码。
-- 下载默认通过任务队列处理，适合避免长时间任务阻塞会话。
+- 下载通过任务队列处理，工具会等待任务完成后返回最终成功或失败结果。
 - `jmcomic_download` 支持传入单个 `albumId`，也支持传入 `albumIds` 一次性提交多个本子下载任务。
-- 下载完成或失败后会按完成顺序主动通知原会话；批量下载时哪个本子先完成，就先通知哪个结果。
+- 批量下载会等待全部本子下载结束后一次性返回结果列表。
 
 ## 配置建议
 
-- 需要让模型主动发送文件时，将 `fileMethod` 设置为 `url`，并配置 `publicBaseUrl` 。
+- 需要让模型回复文件链接时，将 `fileMethod` 设置为 `url`，并配置 `publicBaseUrl` 。
 - 大文件发送失败时，可将 `fileMethod` 设置为 `file`。
 - Docker 部署且使用 `fileMethod=file` 时，需要把 Koishi 的数据目录也映射给 OneBot/NapCat，并保持容器内路径一致。否则 OneBot/NapCat 读不到 `/koishi/data/...` 下的下载文件，可能返回 `upload_group_file` 的 `1200` 错误。
 - 如果不方便共享目录，保持默认的 `fileMethod=buffer`，它不需要 OneBot/NapCat 访问 Koishi 数据目录。

@@ -128,6 +128,27 @@ describe('TaskQueue', () => {
     })
   })
 
+  it('waits for one task to finish without timeout', async () => {
+    const release = deferred<void>()
+    const queue = new TaskQueue<string, string>(async (input) => {
+      await release.promise
+      return `${input}-done`
+    }, 1)
+    const result = queue.add('a')
+    const waiting = queue.waitForTask(result.taskId)
+
+    await new Promise<void>((resolve) => setTimeout(resolve, 5))
+    expect(queue.get(result.taskId)?.status).toBe('processing')
+
+    release.resolve()
+
+    await expect(waiting).resolves.toMatchObject({
+      id: result.taskId,
+      status: 'completed',
+      result: 'a-done'
+    })
+  })
+
   it('returns current task when single task wait times out', async () => {
     const release = deferred<void>()
     const queue = new TaskQueue<string, string>(async (input) => {

@@ -138,7 +138,7 @@ export function apply(ctx: Context, config: PluginConfig) {
   ctx.on('dispose', () => clearInterval(cleanupTimer))
 
   // 执行单个下载任务，并确保 cleanup 不覆盖原始错误。
-  async function processDownloadTask(input: DownloadAlbumInput & { session?: Session; conversationId?: string }): Promise<DownloadAlbumResult> {
+  async function processDownloadTask(input: DownloadAlbumInput & { session?: Session }): Promise<DownloadAlbumResult> {
     let result: DownloadAlbumResult | undefined
     let originalError: unknown
     let hasOriginalError = false
@@ -150,16 +150,9 @@ export function apply(ctx: Context, config: PluginConfig) {
       } else {
         await sendDownloadResult(input.session, result, config, input.password)
       }
-      await tryWakeChatLuna(input, createCompletedWakeMessage(result, input.password), {
-        albumId: result.albumId,
-        status: 'completed',
-        fileName: result.fileName,
-        fileUrl: result.fileUrl
-      })
     } catch (error) {
       originalError = error
       hasOriginalError = true
-      await notifyDownloadFailure(input, error)
     } finally {
       if (!config.cache) {
         try {
@@ -176,84 +169,6 @@ export function apply(ctx: Context, config: PluginConfig) {
     return result as DownloadAlbumResult
   }
 
-  async function notifyDownloadFailure(
-    input: DownloadAlbumInput & { session?: Session; conversationId?: string },
-    error: unknown
-  ): Promise<void> {
-    const message = error instanceof Error ? error.message : String(error)
-
-    try {
-      const woke = await tryWakeChatLuna(
-        input,
-        `JMComic 下载失败：${input.albumId}\n错误：${message}\n请直接告知用户失败原因，不要再调用下载工具。`,
-        {
-          albumId: input.albumId,
-          status: 'failed',
-          error: message
-        }
-      )
-      if (!woke) {
-        await input.session?.send(`JMComic 下载失败：${input.albumId}\n错误：${message}`)
-      }
-    } catch (notifyError) {
-      logger.warn('JMComic download failure notification failed', notifyError)
-    }
-  }
-
-  async function tryWakeChatLuna(
-    input: DownloadAlbumInput & { session?: Session; conversationId?: string },
-    message: string,
-    detail: Record<string, unknown>
-  ): Promise<boolean> {
-    if (!input.session || !input.conversationId) return false
-    if (!ctx.chatluna?.chatChain?.receiveCommand) return false
-
-    try {
-      await ctx.chatluna.chatChain.receiveCommand(
-        input.session,
-        '',
-        {
-          conversation: { conversationId: input.conversationId },
-          message,
-          renderOptions: {
-            session: input.session,
-            split: false,
-            type: 'text'
-          },
-          triggerWakeup: {
-            requestId: `jmcomic-${input.albumId}-${Date.now()}`,
-            replyTo: 'channel',
-            source: {
-              kind: 'chatluna-jmcomic',
-              detail
-            },
-            toolMask: {
-              mode: 'deny',
-              allow: [],
-              deny: [config.downloadTool.toolName]
-            }
-          }
-        } as unknown as Parameters<typeof ctx.chatluna.chatChain.receiveCommand>[2],
-        ctx
-      )
-      return true
-    } catch (error) {
-      logger.warn('JMComic ChatLuna wakeup failed', error)
-      return false
-    }
-  }
-
-  function createCompletedWakeMessage(result: DownloadAlbumResult, password: string | undefined): string {
-    const lines = [
-      `JMComic 下载完成：${result.title}`,
-      `文件：${result.fileName}`
-    ]
-    if (result.fileUrl) lines.push(`链接：${result.fileUrl}`)
-    if (password) lines.push(`密码：${password}`)
-    lines.push('请直接告知用户下载已完成，不要再调用下载工具。')
-    return lines.join('\n')
-  }
-
   async function pruneExpiredArtifacts(): Promise<void> {
     try {
       await downloader.cleanupExpired()
@@ -264,7 +179,7 @@ export function apply(ctx: Context, config: PluginConfig) {
     }
   }
 
-  const queue = new TaskQueue<DownloadAlbumInput & { session?: Session; conversationId?: string }, DownloadAlbumResult>(async (input) => {
+  const queue = new TaskQueue<DownloadAlbumInput & { session?: Session }, DownloadAlbumResult>(async (input) => {
     const previousLock = albumLocks.get(input.albumId) ?? Promise.resolve()
     let releaseLock!: () => void
     const currentLock = new Promise<void>((resolve) => {
