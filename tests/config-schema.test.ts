@@ -83,7 +83,6 @@ describe('Config schema', () => {
   it('默认保留缓存并配置文件过期时间', () => {
     expect(defaultConfig.cache).toBe(true)
     expect(defaultConfig.fileExpireHours).toBe(24)
-    expect(defaultConfig.returnPasswordToAI).toBe(true)
     expect(defaultConfig.maxDownloadPages).toBe(300)
     expect(defaultConfig.minimumFreeDiskMb).toBe(3000)
     expect(defaultConfig.allowAIChangeFormat).toBe(true)
@@ -107,13 +106,11 @@ describe('Config schema', () => {
       zipLevel: 'ZIP 压缩等级，0 最快但体积较大，9 最慢但体积较小',
       cache: '是否保留下载过程中的原图、解密图和导出文件缓存',
       fileExpireHours: '下载文件和缓存的保留小时数',
-      returnPasswordToAI: '使用密码时，在任务状态工具结果中返回密码给模型',
       debug: '是否输出更多调试日志',
       searchTool: 'JMComic 搜索工具',
       browseTool: 'JMComic 分类浏览工具',
       infoTool: 'JMComic 查询工具',
-      downloadTool: 'JMComic 下载工具',
-      taskStatusTool: '查询下载任务状态工具'
+      downloadTool: 'JMComic 下载工具'
     }
 
     for (const [key, description] of Object.entries(descriptions)) {
@@ -148,8 +145,7 @@ describe('Config schema', () => {
       'searchTool',
       'browseTool',
       'infoTool',
-      'downloadTool',
-      'taskStatusTool'
+      'downloadTool'
     ])
     expect(Object.keys(getGroup(schema, '下载与导出').dict ?? {})).toEqual([
       'defaultFormat',
@@ -164,7 +160,6 @@ describe('Config schema', () => {
     expect(Object.keys(getGroup(schema, '发送与缓存').dict ?? {})).toEqual([
       'fileMethod',
       'publicBaseUrl',
-      'returnPasswordToAI',
       'cache',
       'fileExpireHours'
     ])
@@ -178,7 +173,7 @@ describe('Config schema', () => {
 
   it('lists every ChatLuna tool as a collapsed frontend option', () => {
     const schema = toSchemaJson()
-    const toolKeys = ['searchTool', 'browseTool', 'infoTool', 'downloadTool', 'taskStatusTool']
+    const toolKeys = ['searchTool', 'browseTool', 'infoTool', 'downloadTool']
 
     for (const key of toolKeys) {
       const field = getField(schema, key)

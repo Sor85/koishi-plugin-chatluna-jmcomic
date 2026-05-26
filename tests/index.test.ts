@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   fileServiceCreate: vi.fn(),
   fileServicePrune: vi.fn(),
   fileServiceRegister: vi.fn(),
+  chatChainReceiveCommand: vi.fn(),
   logger: {
     info: vi.fn(),
     warn: vi.fn()
@@ -101,6 +102,11 @@ function createConfig(overrides: Partial<Config> = {}): Config {
 function createContext(): Context {
   return {
     baseDir: '/tmp',
+    chatluna: {
+      chatChain: {
+        receiveCommand: mocks.chatChainReceiveCommand
+      }
+    },
     http: vi.fn(),
     inject: vi.fn(),
     logger: vi.fn(() => mocks.logger as unknown as Logger),
@@ -115,6 +121,7 @@ afterEach(() => {
   mocks.fileServiceCreate.mockReset()
   mocks.fileServicePrune.mockReset()
   mocks.fileServiceRegister.mockReset()
+  mocks.chatChainReceiveCommand.mockReset()
   mocks.logger.info.mockReset()
   mocks.logger.warn.mockReset()
   mocks.processor = undefined
@@ -198,7 +205,8 @@ describe('apply', () => {
     ])
   })
 
-  it('url 模式生成文件链接且不立即清理本子目录', async () => {
+  it('url 模式生成文件链接且不触发 ChatLuna 自动唤醒', async () => {
+    const session = { send: vi.fn() } as unknown as Session
     const result: DownloadAlbumResult = {
       albumId: '123',
       extension: 'zip',
@@ -217,13 +225,32 @@ describe('apply', () => {
 
     await expect(mocks.processor?.({
       albumId: '123',
-      format: 'zip'
+      format: 'zip',
+      password: 'secret',
+      session
     })).resolves.toEqual({
       ...result,
       fileUrl: 'https://example.com/files/token'
     })
     expect(mocks.fileServiceCreate).toHaveBeenCalledWith(result)
     expect(mocks.sendDownloadResult).not.toHaveBeenCalled()
+    expect(mocks.chatChainReceiveCommand).not.toHaveBeenCalled()
     expect(mocks.cleanup).not.toHaveBeenCalled()
+  })
+
+  it('下载失败后不触发 ChatLuna 自动唤醒或直接发送失败消息', async () => {
+    const session = { send: vi.fn() } as unknown as Session
+    const error = new Error('download failed')
+    mocks.download.mockRejectedValue(error)
+
+    apply(createContext(), createConfig())
+
+    await expect(mocks.processor?.({
+      albumId: '123',
+      format: 'pdf',
+      session
+    })).rejects.toBe(error)
+    expect(session.send).not.toHaveBeenCalled()
+    expect(mocks.chatChainReceiveCommand).not.toHaveBeenCalled()
   })
 })

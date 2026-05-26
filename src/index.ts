@@ -41,9 +41,7 @@ export const Config: Schema<PluginConfig> = Schema.intersect([
     infoTool: toolConfigSchema(defaultConfig.infoTool)
       .description('JMComic 查询工具'),
     downloadTool: toolConfigSchema(defaultConfig.downloadTool)
-      .description('JMComic 下载工具'),
-    taskStatusTool: toolConfigSchema(defaultConfig.taskStatusTool)
-      .description('查询下载任务状态工具')
+      .description('JMComic 下载工具')
   }).description('工具设置'),
   Schema.object({
     defaultFormat: Schema.union([
@@ -89,9 +87,6 @@ export const Config: Schema<PluginConfig> = Schema.intersect([
       .description('发送下载结果时使用的文件传输方式；选择“通过本地文件路径发送文件”时，如果 Koishi 运行在 Docker 环境中，需要将 Koishi 的数据目录以相同路径挂载到 OneBot 容器中，确保 OneBot 能够访问到对应文件')
       .default(defaultConfig.fileMethod),
     publicBaseUrl: Schema.string().description('HTTP(S) 文件链接的公开基础地址，留空时使用 Koishi server.selfUrl'),
-    returnPasswordToAI: Schema.boolean()
-      .description('使用密码时，在任务状态工具结果中返回密码给模型')
-      .default(defaultConfig.returnPasswordToAI),
     cache: Schema.boolean()
       .description('是否保留下载过程中的原图、解密图和导出文件缓存')
       .default(defaultConfig.cache),
@@ -153,7 +148,7 @@ export function apply(ctx: Context, config: PluginConfig) {
       if (config.fileMethod === 'url') {
         result.fileUrl = fileService?.create(result)
       } else {
-        await sendDownloadResult(input.session, result, config)
+        await sendDownloadResult(input.session, result, config, input.password)
       }
     } catch (error) {
       originalError = error

@@ -94,19 +94,19 @@ export class TaskQueue<Input, Result> {
     })
   }
 
-  // 等待单个任务完成、失败或超时。
-  async waitForTask(id: number, timeoutMs: number): Promise<QueueTask<Input, Result> | undefined> {
+  // 等待单个任务完成、失败或超时；未传超时时一直等待终态。
+  async waitForTask(id: number, timeoutMs?: number): Promise<QueueTask<Input, Result> | undefined> {
     const task = this.get(id)
     if (!task || isTerminal(task)) return task
 
     await new Promise<void>((resolve) => {
-      const timeout = setTimeout(resolveTask, timeoutMs)
+      const timeout = timeoutMs === undefined ? undefined : setTimeout(resolveTask, timeoutMs)
       const resolvers = this.taskResolvers.get(id) ?? []
       resolvers.push(resolveTask)
       this.taskResolvers.set(id, resolvers)
 
       function resolveTask() {
-        clearTimeout(timeout)
+        if (timeout) clearTimeout(timeout)
         resolve()
       }
     })

@@ -1,5 +1,5 @@
 // ChatLuna JMComic 工具定义。
-// 负责注册搜索、详情、下载入队和任务状态查询工具。
+// 负责注册搜索、详情和下载入队工具。
 
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
@@ -11,7 +11,7 @@ import { z } from 'zod'
 import type { Config, ToolConfigKey } from '../config'
 import type { BrowseCategory, BrowseOrderBy, BrowseTimeRange, JmClient } from '../jm/client'
 import type { DownloadAlbumInput, DownloadAlbumResult } from '../task/downloader'
-import type { TaskQueue } from '../task/queue'
+import type { QueueTask, TaskQueue } from '../task/queue'
 
 const searchSchema = z.object({
   query: z.string().min(1),
@@ -55,17 +55,9 @@ interface DownloadToolInputForSchema {
   password?: string
 }
 
-const taskStatusSchema = z.object({
-  taskId: z.coerce.number().int().min(1),
-  waitMs: z.number().int().min(0).max(600000).optional()
-})
-
 type SearchToolInput = z.infer<typeof searchSchema>
 type BrowseToolInput = z.infer<typeof browseSchema>
 type InfoToolInput = z.infer<typeof infoSchema>
-type TaskStatusToolInput = z.infer<typeof taskStatusSchema>
-
-const defaultTaskStatusWaitMs = 3 * 60 * 1000
 
 // ChatLuna 工具注销函数。
 export type ToolDispose = () => void
@@ -101,10 +93,6 @@ export function registerChatLunaTools(options: RegisterToolsOptions): ToolDispos
     {
       key: 'downloadTool',
       createTool: () => new JmDownloadTool(options.queue, options.config)
-    },
-    {
-      key: 'taskStatusTool',
-      createTool: () => new JmTaskStatusTool(options.queue, options.config)
     }
   ]
 
@@ -256,65 +244,21 @@ export class JmDownloadTool extends StructuredTool<any, DownloadToolInputForSche
       }
     })
 
-    const message = this.config.fileMethod === 'url'
-      ? 'Task submitted. MUST call jmcomic_task_status with each numeric taskId to wait for the final fileUrl (default wait: 3 minutes).'
-      : '下载任务已加入队列，完成后会自动发送文件。'
+    const results = await Promise.all(tasks.map(async (task) => {
+      const completedTask = await this.queue.waitForTask(task.taskId)
+      return formatDownloadTaskResult(completedTask, task, password)
+    }))
 
     if (tasks.length > 1) {
       return JSON.stringify({
-        ok: true,
-        status: 'pending',
+        ok: results.every((result) => result.ok),
+        status: results.every((result) => result.status === 'completed') ? 'completed' : 'failed',
         taskIds: tasks.map((task) => task.taskId),
-        tasks,
-        message
+        results
       })
     }
 
-    const [added] = tasks
-
-    return JSON.stringify({
-      ok: true,
-      taskId: added.taskId,
-      status: 'pending',
-      pendingAhead: added.pendingAhead,
-      queuePosition: added.queuePosition,
-      message: this.config.fileMethod === 'url'
-        ? 'Task submitted. MUST call jmcomic_task_status with this numeric taskId to wait for the final fileUrl (default wait: 3 minutes).'
-        : message
-    })
-  }
-}
-
-// 查询 JMComic 下载任务状态并返回模型可读的 JSON。
-export class JmTaskStatusTool extends StructuredTool<any, TaskStatusToolInput, any, string> {
-  name = 'jmcomic_task_status'
-  description = '根据任务 ID 查询 JMComic 下载任务状态。'
-  schema = taskStatusSchema
-
-  constructor(
-    private queue: TaskQueue<DownloadAlbumInput & { session?: Session }, DownloadAlbumResult>,
-    private config: Config
-  ) {
-    super()
-  }
-
-  protected async _call(input: TaskStatusToolInput): Promise<string> {
-    const task = await this.queue.waitForTask(input.taskId, input.waitMs ?? defaultTaskStatusWaitMs)
-    if (!task) return JSON.stringify({ ok: false, error: '任务不存在' })
-
-    const output: Record<string, unknown> = {
-      ok: true,
-      taskId: task.id,
-      status: task.status,
-      fileName: task.result?.fileName ?? null,
-      fileUrl: task.result?.fileUrl ?? null,
-      error: task.error ?? null
-    }
-    if (this.config.returnPasswordToAI && task.status === 'completed' && task.input.password) {
-      output.password = task.input.password
-    }
-
-    return JSON.stringify(output)
+    return JSON.stringify(results[0])
   }
 }
 
@@ -322,10 +266,21 @@ export class JmTaskStatusTool extends StructuredTool<any, TaskStatusToolInput, a
 export async function sendDownloadResult(
   session: Session | undefined,
   result: DownloadAlbumResult,
-  config: Config
+  config: Config,
+  password?: string
 ): Promise<void> {
   if (!session) return
-  if (config.fileMethod === 'url') return
+
+  if (config.fileMethod === 'url') {
+    const lines = [
+      `JMComic 下载完成：${result.title}`,
+      `文件：${result.fileName}`
+    ]
+    if (result.fileUrl) lines.push(`链接：${result.fileUrl}`)
+    if (password) lines.push(`密码：${password}`)
+    await session.send(lines.join('\n'))
+    return
+  }
 
   if (config.fileMethod === 'file') {
     const url = pathToFileURL(result.filePath).href
@@ -346,6 +301,47 @@ function normalizeAlbumIds(input: DownloadToolInputForSchema): string[] {
     ...(input.albumId ? [input.albumId] : []),
     ...(input.albumIds ?? [])
   ])]
+}
+
+function formatDownloadTaskResult(
+  task: QueueTask<DownloadAlbumInput & { session?: Session }, DownloadAlbumResult> | undefined,
+  added: {
+    albumId: string
+    taskId: number
+  },
+  password: string | undefined
+): Record<string, unknown> {
+  if (!task) {
+    return {
+      ok: false,
+      taskId: added.taskId,
+      status: 'failed',
+      albumId: added.albumId,
+      error: '任务不存在'
+    }
+  }
+
+  if (task.status === 'completed' && task.result) {
+    const output: Record<string, unknown> = {
+      ok: true,
+      taskId: task.id,
+      status: 'completed',
+      albumId: task.result.albumId,
+      title: task.result.title,
+      fileName: task.result.fileName,
+      fileUrl: task.result.fileUrl ?? null
+    }
+    if (password) output.password = password
+    return output
+  }
+
+  return {
+    ok: false,
+    taskId: task.id,
+    status: 'failed',
+    albumId: task.input.albumId,
+    error: task.error ?? '下载任务未完成'
+  }
 }
 
 function formatSearchItem(item: {

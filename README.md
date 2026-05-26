@@ -7,19 +7,18 @@
 - `jmcomic_browse`：按分类、时间范围和排序方式浏览 JMComic 本子。
 - `jmcomic_info`：查询指定本子的详情信息。
 - `jmcomic_download`：下载一个或多个整本内容并生成 PDF 或 ZIP 文件。
-- `jmcomic_task_status`：查询下载任务状态。
 
 ## 说明
 
 - 插件为纯 Koishi 实现，不需要额外部署 Python 后端。
 - PDF 和 ZIP 均支持可选密码。
-- 下载默认通过任务队列处理，适合避免长时间任务阻塞会话。
+- 下载通过任务队列处理，工具会等待任务完成后返回最终成功或失败结果。
 - `jmcomic_download` 支持传入单个 `albumId`，也支持传入 `albumIds` 一次性提交多个本子下载任务。
-- `jmcomic_download` 会返回 taskid；批量下载会返回多个 taskid，模型需要继续调用 `jmcomic_task_status` 分别等待结果；状态工具默认最多等待 3 分钟。
+- 批量下载会等待全部本子下载结束后一次性返回结果列表。
 
 ## 配置建议
 
-- 需要让模型主动发送文件时，将 `fileMethod` 设置为 `url`，并配置 `publicBaseUrl` 。
+- 需要让模型回复文件链接时，将 `fileMethod` 设置为 `url`，并配置 `publicBaseUrl` 。
 - 大文件发送失败时，可将 `fileMethod` 设置为 `file`。
 - Docker 部署且使用 `fileMethod=file` 时，需要把 Koishi 的数据目录也映射给 OneBot/NapCat，并保持容器内路径一致。否则 OneBot/NapCat 读不到 `/koishi/data/...` 下的下载文件，可能返回 `upload_group_file` 的 `1200` 错误。
 - 如果不方便共享目录，保持默认的 `fileMethod=buffer`，它不需要 OneBot/NapCat 访问 Koishi 数据目录。
