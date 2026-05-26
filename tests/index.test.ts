@@ -21,11 +21,12 @@ const mocks = vi.hoisted(() => ({
   fileServiceCreate: vi.fn(),
   fileServicePrune: vi.fn(),
   fileServiceRegister: vi.fn(),
+  chatChainReceiveCommand: vi.fn(),
   logger: {
     info: vi.fn(),
     warn: vi.fn()
   },
-  processor: undefined as ((input: DownloadAlbumInput & { session?: Session }) => Promise<DownloadAlbumResult>) | undefined,
+  processor: undefined as ((input: DownloadAlbumInput & { session?: Session; conversationId?: string }) => Promise<DownloadAlbumResult>) | undefined,
   sendDownloadResult: vi.fn()
 }))
 
@@ -101,6 +102,11 @@ function createConfig(overrides: Partial<Config> = {}): Config {
 function createContext(): Context {
   return {
     baseDir: '/tmp',
+    chatluna: {
+      chatChain: {
+        receiveCommand: mocks.chatChainReceiveCommand
+      }
+    },
     http: vi.fn(),
     inject: vi.fn(),
     logger: vi.fn(() => mocks.logger as unknown as Logger),
@@ -115,6 +121,7 @@ afterEach(() => {
   mocks.fileServiceCreate.mockReset()
   mocks.fileServicePrune.mockReset()
   mocks.fileServiceRegister.mockReset()
+  mocks.chatChainReceiveCommand.mockReset()
   mocks.logger.info.mockReset()
   mocks.logger.warn.mockReset()
   mocks.processor = undefined
@@ -199,6 +206,7 @@ describe('apply', () => {
   })
 
   it('url 模式生成文件链接且不立即清理本子目录', async () => {
+    const session = { send: vi.fn() } as unknown as Session
     const result: DownloadAlbumResult = {
       albumId: '123',
       extension: 'zip',
@@ -217,13 +225,70 @@ describe('apply', () => {
 
     await expect(mocks.processor?.({
       albumId: '123',
-      format: 'zip'
+      format: 'zip',
+      password: 'secret',
+      session,
+      conversationId: 'conversation-1'
     })).resolves.toEqual({
       ...result,
       fileUrl: 'https://example.com/files/token'
     })
     expect(mocks.fileServiceCreate).toHaveBeenCalledWith(result)
     expect(mocks.sendDownloadResult).not.toHaveBeenCalled()
+    expect(mocks.chatChainReceiveCommand).toHaveBeenCalledWith(
+      session,
+      '',
+      expect.objectContaining({
+        conversation: { conversationId: 'conversation-1' },
+        message: expect.stringContaining('链接：https://example.com/files/token'),
+        triggerWakeup: expect.objectContaining({
+          replyTo: 'channel',
+          source: expect.objectContaining({
+            kind: 'chatluna-jmcomic',
+            detail: expect.objectContaining({
+              albumId: '123',
+              status: 'completed'
+            })
+          })
+        })
+      }),
+      expect.anything()
+    )
     expect(mocks.cleanup).not.toHaveBeenCalled()
+  })
+
+  it('下载失败后通知原会话并唤醒 ChatLuna', async () => {
+    const session = { send: vi.fn() } as unknown as Session
+    const error = new Error('download failed')
+    mocks.download.mockRejectedValue(error)
+
+    apply(createContext(), createConfig())
+
+    await expect(mocks.processor?.({
+      albumId: '123',
+      format: 'pdf',
+      session,
+      conversationId: 'conversation-1'
+    })).rejects.toBe(error)
+    expect(session.send).not.toHaveBeenCalled()
+    expect(mocks.chatChainReceiveCommand).toHaveBeenCalledWith(
+      session,
+      '',
+      expect.objectContaining({
+        conversation: { conversationId: 'conversation-1' },
+        message: 'JMComic 下载失败：123\n错误：download failed\n请直接告知用户失败原因，不要再调用下载工具。',
+        triggerWakeup: expect.objectContaining({
+          replyTo: 'channel',
+          source: expect.objectContaining({
+            kind: 'chatluna-jmcomic',
+            detail: expect.objectContaining({
+              albumId: '123',
+              status: 'failed'
+            })
+          })
+        })
+      }),
+      expect.anything()
+    )
   })
 })

@@ -12,7 +12,6 @@ import {
   JmDownloadTool,
   JmInfoTool,
   JmSearchTool,
-  JmTaskStatusTool,
   registerChatLunaTools,
   sendDownloadResult
 } from '../../src/chatluna/tools'
@@ -71,8 +70,8 @@ afterEach(() => {
 })
 
 describe('registerChatLunaTools', () => {
-  it('注册五个工具并返回底层注销函数', () => {
-    const disposers = [vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn()]
+  it('注册四个工具并返回底层注销函数', () => {
+    const disposers = [vi.fn(), vi.fn(), vi.fn(), vi.fn()]
     let disposeIndex = 0
     const registerTool = vi.fn((_name: string, _tool: unknown) => disposers[disposeIndex++])
     const chatluna = {
@@ -90,18 +89,17 @@ describe('registerChatLunaTools', () => {
       'jmcomic_search',
       'jmcomic_browse',
       'jmcomic_info',
-      'jmcomic_download',
-      'jmcomic_task_status'
+      'jmcomic_download'
     ])
     expect(registerTool.mock.calls.every(([, tool]) => {
       const item = tool as { createTool: () => unknown; selector: () => boolean }
       return typeof item.createTool === 'function' && item.selector()
     })).toBe(true)
-    expect(result).toHaveLength(5)
+    expect(result).toHaveLength(4)
 
     for (const dispose of result) dispose()
 
-    expect(disposers.map((dispose) => dispose.mock.calls.length)).toEqual([1, 1, 1, 1, 1])
+    expect(disposers.map((dispose) => dispose.mock.calls.length)).toEqual([1, 1, 1, 1])
   })
 
   it('按工具配置注册名称、描述并跳过关闭的工具', () => {
@@ -133,8 +131,7 @@ describe('registerChatLunaTools', () => {
     expect(registerTool.mock.calls.map(([name]) => name)).toEqual([
       'custom_search',
       'jmcomic_browse',
-      'jmcomic_download',
-      'jmcomic_task_status'
+      'jmcomic_download'
     ])
 
     const searchTool = registerTool.mock.calls[0][1] as { createTool: () => { name: string; description: string } }
@@ -142,7 +139,7 @@ describe('registerChatLunaTools', () => {
       name: 'custom_search',
       description: '自定义搜索描述'
     })
-    expect(result).toHaveLength(4)
+    expect(result).toHaveLength(3)
   })
 })
 
@@ -380,6 +377,32 @@ describe('JmDownloadTool', () => {
     expect(result.message).toEqual(expect.any(String))
   })
 
+  it('下载入队时保存 ChatLuna 会话 ID 供完成后唤醒同一会话', async () => {
+    const session = { send: vi.fn() } as unknown as Session
+    const add = vi.fn(() => ({
+      taskId: 1,
+      pendingAhead: 0,
+      queuePosition: 1
+    }))
+    const tool = new JmDownloadTool(
+      { add } as unknown as TaskQueue<DownloadAlbumInput & { session?: Session }, DownloadAlbumResult>,
+      createConfig()
+    )
+
+    await tool.invoke(
+      { albumId: '456' },
+      { configurable: { session, conversationId: 'conversation-1' } } as never
+    )
+
+    expect(add).toHaveBeenCalledWith({
+      albumId: '456',
+      format: 'pdf',
+      password: undefined,
+      session,
+      conversationId: 'conversation-1'
+    })
+  })
+
   it('默认允许 AI 在下载工具中指定导出格式', () => {
     const tool = new JmDownloadTool({ add: vi.fn() } as never, createConfig())
 
@@ -449,7 +472,7 @@ describe('JmDownloadTool', () => {
         { albumId: '123', taskId: 21, pendingAhead: 0, queuePosition: 1 },
         { albumId: '456', taskId: 22, pendingAhead: 1, queuePosition: 2 }
       ],
-      message: '下载任务已加入队列，完成后会自动发送文件。'
+      message: '下载任务已加入队列，完成后会自动发送结果。'
     })
   })
 
@@ -487,120 +510,7 @@ describe('JmDownloadTool', () => {
       taskId: 2,
       status: 'pending'
     })
-    expect(result.message).toBe('Task submitted. MUST call jmcomic_task_status with this numeric taskId to wait for the final fileUrl (default wait: 3 minutes).')
-  })
-})
-
-describe('JmTaskStatusTool', () => {
-  it('等待任务完成后返回状态 JSON', async () => {
-    const waitForTask = vi.fn(async () => ({
-      id: 1,
-      input: { albumId: '123', format: 'pdf' },
-      status: 'completed',
-      createdAt: '2026-05-19T00:00:00.000Z',
-      result: {
-        albumId: '123',
-        title: '标题',
-        filePath: '/tmp/a.pdf',
-        fileName: '标题.pdf',
-        extension: 'pdf',
-        fileUrl: 'https://example.com/files/task-1'
-      }
-    }))
-    const tool = new JmTaskStatusTool({ waitForTask } as never, createConfig())
-
-    const result = parseToolResult(await tool.invoke({ taskId: 1 }))
-
-    expect(waitForTask).toHaveBeenCalledWith(1, 180000)
-    expect(result).toEqual({
-      ok: true,
-      taskId: 1,
-      status: 'completed',
-      fileName: '标题.pdf',
-      fileUrl: 'https://example.com/files/task-1',
-      error: null
-    })
-  })
-
-  it('任务不存在时返回错误 JSON', async () => {
-    const waitForTask = vi.fn(async () => undefined)
-    const tool = new JmTaskStatusTool({ waitForTask } as never, createConfig())
-
-    const result = parseToolResult(await tool.invoke({ taskId: 999 }))
-
-    expect(result).toEqual({ ok: false, error: '任务不存在' })
-  })
-
-  it('等待超时仍返回当前处理状态', async () => {
-    const waitForTask = vi.fn(async () => ({
-      id: 3,
-      input: { albumId: '123', format: 'zip' },
-      status: 'processing',
-      createdAt: '2026-05-19T00:00:00.000Z'
-    }))
-    const tool = new JmTaskStatusTool({ waitForTask } as never, createConfig())
-
-    const result = parseToolResult(await tool.invoke({ taskId: 3 }))
-
-    expect(result).toEqual({
-      ok: true,
-      taskId: 3,
-      status: 'processing',
-      fileName: null,
-      fileUrl: null,
-      error: null
-    })
-  })
-
-  it('完成任务有密码且配置开启时返回密码字段', async () => {
-    const waitForTask = vi.fn(async () => ({
-      id: 4,
-      input: { albumId: '123', format: 'zip', password: 'secret' },
-      status: 'completed',
-      createdAt: '2026-05-19T00:00:00.000Z',
-      result: {
-        albumId: '123',
-        title: '标题',
-        filePath: '/tmp/a.zip',
-        fileName: '标题.zip',
-        extension: 'zip',
-        fileUrl: 'https://example.com/files/task-4'
-      }
-    }))
-    const tool = new JmTaskStatusTool({ waitForTask } as never, createConfig())
-
-    const result = parseToolResult(await tool.invoke({ taskId: 4 }))
-
-    expect(result).toMatchObject({
-      ok: true,
-      taskId: 4,
-      status: 'completed',
-      password: 'secret'
-    })
-  })
-
-  it('配置关闭时不返回密码字段', async () => {
-    const waitForTask = vi.fn(async () => ({
-      id: 5,
-      input: { albumId: '123', format: 'zip', password: 'secret' },
-      status: 'completed',
-      createdAt: '2026-05-19T00:00:00.000Z',
-      result: {
-        albumId: '123',
-        title: '标题',
-        filePath: '/tmp/a.zip',
-        fileName: '标题.zip',
-        extension: 'zip'
-      }
-    }))
-    const tool = new JmTaskStatusTool(
-      { waitForTask } as never,
-      createConfig({ returnPasswordToAI: false })
-    )
-
-    const result = parseToolResult(await tool.invoke({ taskId: 5 }))
-
-    expect(result).not.toHaveProperty('password')
+    expect(result.message).toBe('下载任务已加入队列，完成后会自动发送结果。')
   })
 })
 
@@ -646,5 +556,25 @@ describe('sendDownloadResult', () => {
     expect(element.type).toBe('file')
     expect(element.attrs.title).toBe('result.zip')
     expect(element.attrs.src).toBe('file:///tmp/result.zip')
+  })
+
+  it('url 模式直接发送文件链接和密码', async () => {
+    const send = vi.fn()
+
+    await sendDownloadResult({ send } as unknown as Session, {
+      albumId: '123',
+      title: '标题',
+      filePath: '/tmp/result.zip',
+      fileName: 'result.zip',
+      extension: 'zip',
+      fileUrl: 'https://example.com/files/token'
+    }, createConfig({ fileMethod: 'url' }), 'secret')
+
+    expect(send).toHaveBeenCalledWith([
+      'JMComic 下载完成：标题',
+      '文件：result.zip',
+      '链接：https://example.com/files/token',
+      '密码：secret'
+    ].join('\n'))
   })
 })

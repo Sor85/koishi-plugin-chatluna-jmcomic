@@ -41,9 +41,7 @@ export const Config: Schema<PluginConfig> = Schema.intersect([
     infoTool: toolConfigSchema(defaultConfig.infoTool)
       .description('JMComic 查询工具'),
     downloadTool: toolConfigSchema(defaultConfig.downloadTool)
-      .description('JMComic 下载工具'),
-    taskStatusTool: toolConfigSchema(defaultConfig.taskStatusTool)
-      .description('查询下载任务状态工具')
+      .description('JMComic 下载工具')
   }).description('工具设置'),
   Schema.object({
     defaultFormat: Schema.union([
@@ -89,9 +87,6 @@ export const Config: Schema<PluginConfig> = Schema.intersect([
       .description('发送下载结果时使用的文件传输方式；选择“通过本地文件路径发送文件”时，如果 Koishi 运行在 Docker 环境中，需要将 Koishi 的数据目录以相同路径挂载到 OneBot 容器中，确保 OneBot 能够访问到对应文件')
       .default(defaultConfig.fileMethod),
     publicBaseUrl: Schema.string().description('HTTP(S) 文件链接的公开基础地址，留空时使用 Koishi server.selfUrl'),
-    returnPasswordToAI: Schema.boolean()
-      .description('使用密码时，在任务状态工具结果中返回密码给模型')
-      .default(defaultConfig.returnPasswordToAI),
     cache: Schema.boolean()
       .description('是否保留下载过程中的原图、解密图和导出文件缓存')
       .default(defaultConfig.cache),
@@ -143,7 +138,7 @@ export function apply(ctx: Context, config: PluginConfig) {
   ctx.on('dispose', () => clearInterval(cleanupTimer))
 
   // 执行单个下载任务，并确保 cleanup 不覆盖原始错误。
-  async function processDownloadTask(input: DownloadAlbumInput & { session?: Session }): Promise<DownloadAlbumResult> {
+  async function processDownloadTask(input: DownloadAlbumInput & { session?: Session; conversationId?: string }): Promise<DownloadAlbumResult> {
     let result: DownloadAlbumResult | undefined
     let originalError: unknown
     let hasOriginalError = false
@@ -153,11 +148,18 @@ export function apply(ctx: Context, config: PluginConfig) {
       if (config.fileMethod === 'url') {
         result.fileUrl = fileService?.create(result)
       } else {
-        await sendDownloadResult(input.session, result, config)
+        await sendDownloadResult(input.session, result, config, input.password)
       }
+      await tryWakeChatLuna(input, createCompletedWakeMessage(result, input.password), {
+        albumId: result.albumId,
+        status: 'completed',
+        fileName: result.fileName,
+        fileUrl: result.fileUrl
+      })
     } catch (error) {
       originalError = error
       hasOriginalError = true
+      await notifyDownloadFailure(input, error)
     } finally {
       if (!config.cache) {
         try {
@@ -174,6 +176,84 @@ export function apply(ctx: Context, config: PluginConfig) {
     return result as DownloadAlbumResult
   }
 
+  async function notifyDownloadFailure(
+    input: DownloadAlbumInput & { session?: Session; conversationId?: string },
+    error: unknown
+  ): Promise<void> {
+    const message = error instanceof Error ? error.message : String(error)
+
+    try {
+      const woke = await tryWakeChatLuna(
+        input,
+        `JMComic 下载失败：${input.albumId}\n错误：${message}\n请直接告知用户失败原因，不要再调用下载工具。`,
+        {
+          albumId: input.albumId,
+          status: 'failed',
+          error: message
+        }
+      )
+      if (!woke) {
+        await input.session?.send(`JMComic 下载失败：${input.albumId}\n错误：${message}`)
+      }
+    } catch (notifyError) {
+      logger.warn('JMComic download failure notification failed', notifyError)
+    }
+  }
+
+  async function tryWakeChatLuna(
+    input: DownloadAlbumInput & { session?: Session; conversationId?: string },
+    message: string,
+    detail: Record<string, unknown>
+  ): Promise<boolean> {
+    if (!input.session || !input.conversationId) return false
+    if (!ctx.chatluna?.chatChain?.receiveCommand) return false
+
+    try {
+      await ctx.chatluna.chatChain.receiveCommand(
+        input.session,
+        '',
+        {
+          conversation: { conversationId: input.conversationId },
+          message,
+          renderOptions: {
+            session: input.session,
+            split: false,
+            type: 'text'
+          },
+          triggerWakeup: {
+            requestId: `jmcomic-${input.albumId}-${Date.now()}`,
+            replyTo: 'channel',
+            source: {
+              kind: 'chatluna-jmcomic',
+              detail
+            },
+            toolMask: {
+              mode: 'deny',
+              allow: [],
+              deny: [config.downloadTool.toolName]
+            }
+          }
+        } as unknown as Parameters<typeof ctx.chatluna.chatChain.receiveCommand>[2],
+        ctx
+      )
+      return true
+    } catch (error) {
+      logger.warn('JMComic ChatLuna wakeup failed', error)
+      return false
+    }
+  }
+
+  function createCompletedWakeMessage(result: DownloadAlbumResult, password: string | undefined): string {
+    const lines = [
+      `JMComic 下载完成：${result.title}`,
+      `文件：${result.fileName}`
+    ]
+    if (result.fileUrl) lines.push(`链接：${result.fileUrl}`)
+    if (password) lines.push(`密码：${password}`)
+    lines.push('请直接告知用户下载已完成，不要再调用下载工具。')
+    return lines.join('\n')
+  }
+
   async function pruneExpiredArtifacts(): Promise<void> {
     try {
       await downloader.cleanupExpired()
@@ -184,7 +264,7 @@ export function apply(ctx: Context, config: PluginConfig) {
     }
   }
 
-  const queue = new TaskQueue<DownloadAlbumInput & { session?: Session }, DownloadAlbumResult>(async (input) => {
+  const queue = new TaskQueue<DownloadAlbumInput & { session?: Session; conversationId?: string }, DownloadAlbumResult>(async (input) => {
     const previousLock = albumLocks.get(input.albumId) ?? Promise.resolve()
     let releaseLock!: () => void
     const currentLock = new Promise<void>((resolve) => {
