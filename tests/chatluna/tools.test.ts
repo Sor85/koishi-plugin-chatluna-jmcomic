@@ -155,6 +155,7 @@ describe('registerChatLunaTools', () => {
       client: {} as never,
       queue: {} as never,
       config: createConfig({
+        enabledTools: undefined,
         searchTool: {
           enabled: true,
           toolName: 'custom_search',
@@ -180,6 +181,32 @@ describe('registerChatLunaTools', () => {
       description: '自定义搜索描述'
     })
     expect(result).toHaveLength(3)
+  })
+
+  it('按复选框列表注册启用的工具', () => {
+    const registerTool = vi.fn(() => vi.fn())
+    const chatluna = {
+      platform: { registerTool }
+    }
+
+    registerChatLunaTools({
+      chatluna: chatluna as never,
+      client: {} as never,
+      queue: {} as never,
+      config: createConfig({
+        enabledTools: ['searchTool', 'downloadTool'],
+        searchTool: {
+          enabled: false,
+          toolName: 'custom_search',
+          description: '自定义搜索描述'
+        }
+      })
+    })
+
+    expect(registerTool.mock.calls.map(([name]) => name)).toEqual([
+      'custom_search',
+      'jmcomic_download'
+    ])
   })
 })
 

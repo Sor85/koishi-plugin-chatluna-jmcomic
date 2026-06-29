@@ -21,8 +21,8 @@ export const inject = {
 function toolConfigSchema(defaultTool: PluginConfig['searchTool']) {
   return Schema.object({
     enabled: Schema.boolean()
-      .description('注册 ChatLuna 工具')
-      .default(defaultTool.enabled),
+      .default(defaultTool.enabled ?? false)
+      .hidden(),
     toolName: Schema.string()
       .description('工具名称')
       .default(defaultTool.toolName),
@@ -34,6 +34,17 @@ function toolConfigSchema(defaultTool: PluginConfig['searchTool']) {
 
 export const Config: Schema<PluginConfig> = Schema.intersect([
   Schema.object({
+    enabledTools: Schema.array(Schema.union([
+      Schema.const('searchTool').description('JMComic 搜索'),
+      Schema.const('browseTool').description('JMComic 分类浏览'),
+      Schema.const('infoTool').description('JMComic 查询'),
+      Schema.const('downloadTool').description('JMComic 下载')
+    ]))
+      .role('checkbox')
+      .description('选择要注册到 ChatLuna 的工具，工具名称和描述通常无需修改，可在下方高级设置中调整')
+      .default(defaultConfig.enabledTools)
+  }).description('工具设置'),
+  Schema.object({
     searchTool: toolConfigSchema(defaultConfig.searchTool)
       .description('JMComic 搜索工具'),
     browseTool: toolConfigSchema(defaultConfig.browseTool)
@@ -42,7 +53,7 @@ export const Config: Schema<PluginConfig> = Schema.intersect([
       .description('JMComic 查询工具'),
     downloadTool: toolConfigSchema(defaultConfig.downloadTool)
       .description('JMComic 下载工具')
-  }).description('工具设置'),
+  }).description('高级设置').collapse(),
   Schema.object({
     defaultFormat: Schema.union([
       Schema.const('pdf').description('PDF 文件'),

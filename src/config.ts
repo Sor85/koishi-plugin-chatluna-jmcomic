@@ -6,12 +6,13 @@ export type FileMethod = 'buffer' | 'file' | 'url'
 export type ToolConfigKey = 'searchTool' | 'browseTool' | 'infoTool' | 'downloadTool'
 
 export interface ToolConfig {
-  enabled: boolean
+  enabled?: boolean
   toolName: string
   description: string
 }
 
 export interface Config {
+  enabledTools: ToolConfigKey[]
   defaultFormat: OutputFormat
   fileMethod: FileMethod
   publicBaseUrl?: string
@@ -36,6 +37,7 @@ export interface Config {
 }
 
 export const defaultConfig: Config = {
+  enabledTools: ['searchTool', 'browseTool', 'infoTool', 'downloadTool'],
   defaultFormat: 'pdf',
   fileMethod: 'buffer',
   fileName: '{{name}} ({{id}})',

@@ -76,12 +76,19 @@ vi.mock('koishi', () => {
     }),
     collapse: vi.fn(function collapseValue() {
       return this
+    }),
+    hidden: vi.fn(function hiddenValue() {
+      return this
+    }),
+    role: vi.fn(function roleValue() {
+      return this
     })
   }
   const createSchema = () => ({ ...schema })
 
   return {
     Schema: {
+      array: createSchema,
       boolean: createSchema,
       const: createSchema,
       intersect: vi.fn((schemas: unknown[]) => schemas[0]),

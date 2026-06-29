@@ -76,6 +76,10 @@ interface ToolRegistration {
   createTool: () => StructuredTool<any, any, any, string>
 }
 
+function isToolEnabled(config: Config, key: ToolConfigKey) {
+  return Array.isArray(config.enabledTools) ? config.enabledTools.includes(key) : config[key].enabled ?? false
+}
+
 // 注册 JMComic 的 ChatLuna 工具，并返回对应注销函数。
 export function registerChatLunaTools(options: RegisterToolsOptions): ToolDispose[] {
   const registrations: ToolRegistration[] = [
@@ -99,7 +103,7 @@ export function registerChatLunaTools(options: RegisterToolsOptions): ToolDispos
 
   return registrations.flatMap((registration) => {
     const toolConfig = options.config[registration.key]
-    if (!toolConfig.enabled) return []
+    if (!isToolEnabled(options.config, registration.key)) return []
 
     return options.chatluna.platform.registerTool(
       toolConfig.toolName,

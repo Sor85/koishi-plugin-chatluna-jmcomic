@@ -21,6 +21,7 @@ interface SchemaNode {
   type: string
   meta?: Record<string, unknown>
   value?: unknown
+  inner?: number
   list?: number[]
   dict?: Record<string, number>
 }
@@ -67,7 +68,8 @@ function getGroup(schema: SchemaJson, description: string): SchemaNode {
 }
 
 function getOption(schema: SchemaJson, field: SchemaNode, value: string): SchemaNode {
-  const id = field.list?.find((item) => schema.refs[String(item)]?.value === value)
+  const source = field.inner == null ? field : schema.refs[String(field.inner)]
+  const id = source.list?.find((item) => schema.refs[String(item)]?.value === value)
   if (id === undefined) throw new Error(`missing schema option: ${value}`)
   return schema.refs[String(id)]
 }
@@ -107,6 +109,7 @@ describe('Config schema', () => {
       cache: '是否保留下载过程中的原图、解密图和导出文件缓存',
       fileExpireHours: '下载文件和缓存的保留小时数',
       debug: '是否输出更多调试日志',
+      enabledTools: '选择要注册到 ChatLuna 的工具，工具名称和描述通常无需修改，可在下方高级设置中调整',
       searchTool: 'JMComic 搜索工具',
       browseTool: 'JMComic 分类浏览工具',
       infoTool: 'JMComic 查询工具',
@@ -125,6 +128,12 @@ describe('Config schema', () => {
     expect(getOption(schema, fileMethod, 'buffer').meta?.description).toBe('通过消息缓冲发送文件')
     expect(getOption(schema, fileMethod, 'file').meta?.description).toBe('通过本地文件路径发送文件')
     expect(getOption(schema, fileMethod, 'url').meta?.description).toBe('生成 HTTP(S) 文件链接并返回给模型')
+
+    const enabledTools = getField(schema, 'enabledTools')
+    expect(getOption(schema, enabledTools, 'searchTool').meta?.description).toBe('JMComic 搜索')
+    expect(getOption(schema, enabledTools, 'browseTool').meta?.description).toBe('JMComic 分类浏览')
+    expect(getOption(schema, enabledTools, 'infoTool').meta?.description).toBe('JMComic 查询')
+    expect(getOption(schema, enabledTools, 'downloadTool').meta?.description).toBe('JMComic 下载')
   })
 
   it('does not expose the old global tool switch', () => {
@@ -137,11 +146,15 @@ describe('Config schema', () => {
 
     expect(groups.map((group) => group.meta?.description)).toEqual([
       '工具设置',
+      '高级设置',
       '下载与导出',
       '发送与缓存',
       '性能与调试'
     ])
     expect(Object.keys(getGroup(schema, '工具设置').dict ?? {})).toEqual([
+      'enabledTools'
+    ])
+    expect(Object.keys(getGroup(schema, '高级设置').dict ?? {})).toEqual([
       'searchTool',
       'browseTool',
       'infoTool',
@@ -172,15 +185,16 @@ describe('Config schema', () => {
     ])
   })
 
-  it('lists every ChatLuna tool as a collapsed frontend option', () => {
+  it('lists every ChatLuna tool as a collapsed advanced option', () => {
     const schema = toSchemaJson()
     const toolKeys = ['searchTool', 'browseTool', 'infoTool', 'downloadTool']
 
+    expect(getField(schema, 'enabledTools').meta?.role).toBe('checkbox')
     for (const key of toolKeys) {
       const field = getField(schema, key)
       expect(field.meta?.collapse).toBe(true)
       expect(Object.keys(field.dict ?? {})).toEqual(['enabled', 'toolName', 'description'])
-      expect(getNestedField(schema, key, 'enabled').meta?.description).toBe('注册 ChatLuna 工具')
+      expect(getNestedField(schema, key, 'enabled').meta?.hidden).toBe(true)
       expect(getNestedField(schema, key, 'toolName').meta?.description).toBe('工具名称')
       expect(getNestedField(schema, key, 'description').meta?.description).toBe('工具描述')
     }
