@@ -618,6 +618,28 @@ describe('JmDownloadTool', () => {
     })
   })
 
+  it('开启敏感词过滤时 URL 模式返回过滤后的文件名', async () => {
+    const add = vi.fn(() => ({
+      taskId: 24,
+      pendingAhead: 0,
+      queuePosition: 1
+    }))
+    const waitForTask = vi.fn(async () => createCompletedTask(24, createDownloadResult({
+      albumId: '530988',
+      fileName: 'NMDLHT_沉淪在肉棒下的大噴菇_530988.zip',
+      fileUrl: 'https://example.com/files/token'
+    })))
+    const tool = new JmDownloadTool(
+      { add, waitForTask } as unknown as TaskQueue<DownloadAlbumInput & { session?: Session }, DownloadAlbumResult>,
+      createConfig({ fileMethod: 'url', filterSensitiveFileName: true })
+    )
+
+    const result = parseToolResult(await tool.invoke({ albumId: '530988' }))
+
+    expect(result.fileName).toBe('NMDLHT_沉淪在**下的大噴菇_530988.zip')
+    expect(result.fileUrl).toBe('https://example.com/files/token')
+  })
+
   it('下载失败时返回最终失败结果', async () => {
     const add = vi.fn(() => ({
       taskId: 3,

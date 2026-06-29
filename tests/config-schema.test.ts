@@ -150,6 +150,7 @@ describe('Config schema', () => {
     expect(Object.keys(getGroup(schema, '下载与导出').dict ?? {})).toEqual([
       'defaultFormat',
       'fileName',
+      'filterSensitiveFileName',
       'password',
       'allowAIChangeFormat',
       'zipLevel',

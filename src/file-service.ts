@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto'
 import type { Context, Logger } from 'koishi'
 import type { Config } from './config'
 import type { DownloadAlbumResult } from './task/downloader'
+import { filterSensitiveFileName } from './utils/file'
 
 const routePath = '/chatluna-jmcomic/files'
 
@@ -80,7 +81,10 @@ export class FileLinkService {
       return
     }
 
-    koaCtx.attachment?.(record.result.fileName)
+    const fileName = this.config.filterSensitiveFileName
+      ? filterSensitiveFileName(record.result.fileName)
+      : record.result.fileName
+    koaCtx.attachment?.(fileName)
     koaCtx.type = record.result.extension === 'pdf' ? 'application/pdf' : 'application/zip'
     koaCtx.body = createReadStream(record.result.filePath)
   }

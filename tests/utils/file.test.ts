@@ -2,7 +2,7 @@
 // 覆盖文件名清理和输出文件名模板，避免平台非法字符进入文件路径。
 
 import { describe, expect, it } from 'vitest'
-import { formatOutputName, sanitizeFileName } from '../../src/utils/file'
+import { filterSensitiveFileName, formatOutputName, sanitizeFileName } from '../../src/utils/file'
 
 describe('sanitizeFileName', () => {
   it('replaces unsafe characters', () => {
@@ -29,5 +29,12 @@ describe('formatOutputName', () => {
 
   it('replaces index placeholder', () => {
     expect(formatOutputName('{{name}}-{{id}}-{{index}}', 'A', '123', 2)).toBe('A-123-2')
+  })
+})
+
+describe('filterSensitiveFileName', () => {
+  it('replaces sensitive words with same-length stars', () => {
+    expect(filterSensitiveFileName('NMDLHT_沉淪在肉棒下的大噴菇_530988.zip'))
+      .toBe('NMDLHT_沉淪在**下的大噴菇_530988.zip')
   })
 })

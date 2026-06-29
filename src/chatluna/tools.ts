@@ -12,6 +12,7 @@ import type { Config, ToolConfigKey } from '../config'
 import type { BrowseCategory, BrowseOrderBy, BrowseTimeRange, JmClient } from '../jm/client'
 import type { DownloadAlbumInput, DownloadAlbumResult } from '../task/downloader'
 import type { QueueTask, TaskQueue } from '../task/queue'
+import { filterSensitiveFileName } from '../utils/file'
 
 const searchSchema = z.object({
   query: z.string().min(1),
@@ -246,7 +247,7 @@ export class JmDownloadTool extends StructuredTool<any, DownloadToolInputForSche
 
     const results = await Promise.all(tasks.map(async (task) => {
       const completedTask = await this.queue.waitForTask(task.taskId)
-      return formatDownloadTaskResult(completedTask, task, password)
+      return formatDownloadTaskResult(completedTask, task, this.config, password)
     }))
 
     if (tasks.length > 1) {
@@ -270,11 +271,12 @@ export async function sendDownloadResult(
   password?: string
 ): Promise<void> {
   if (!session) return
+  const fileName = getDisplayFileName(result.fileName, config)
 
   if (config.fileMethod === 'url') {
     const lines = [
       `JMComic 下载完成：${result.title}`,
-      `文件：${result.fileName}`
+      `文件：${fileName}`
     ]
     if (result.fileUrl) lines.push(`链接：${result.fileUrl}`)
     if (password) lines.push(`密码：${password}`)
@@ -284,12 +286,12 @@ export async function sendDownloadResult(
 
   if (config.fileMethod === 'file') {
     const url = pathToFileURL(result.filePath).href
-    await session.send(h.file(url, { title: result.fileName }))
+    await session.send(h.file(url, { title: fileName }))
     return
   }
 
   const buffer = await readFile(result.filePath)
-  await session.send(h.file(buffer, result.extension, { title: result.fileName }))
+  await session.send(h.file(buffer, result.extension, { title: fileName }))
 }
 
 function getSession(parentConfig?: ToolRunnableConfig): Session | undefined {
@@ -309,6 +311,7 @@ function formatDownloadTaskResult(
     albumId: string
     taskId: number
   },
+  config: Config,
   password: string | undefined
 ): Record<string, unknown> {
   if (!task) {
@@ -328,7 +331,7 @@ function formatDownloadTaskResult(
       status: 'completed',
       albumId: task.result.albumId,
       title: task.result.title,
-      fileName: task.result.fileName,
+      fileName: getDisplayFileName(task.result.fileName, config),
       fileUrl: task.result.fileUrl ?? null
     }
     if (password) output.password = password
@@ -342,6 +345,10 @@ function formatDownloadTaskResult(
     albumId: task.input.albumId,
     error: task.error ?? '下载任务未完成'
   }
+}
+
+function getDisplayFileName(fileName: string, config: Config) {
+  return config.filterSensitiveFileName ? filterSensitiveFileName(fileName) : fileName
 }
 
 function formatSearchItem(item: {

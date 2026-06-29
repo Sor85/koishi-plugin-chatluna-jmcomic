@@ -17,6 +17,7 @@ export interface Config {
   publicBaseUrl?: string
   password?: string
   fileName: string
+  filterSensitiveFileName: boolean
   allowAIChangeFormat: boolean
   retryCount: number
   minimumFreeDiskMb: number
@@ -38,6 +39,7 @@ export const defaultConfig: Config = {
   defaultFormat: 'pdf',
   fileMethod: 'buffer',
   fileName: '{{name}} ({{id}})',
+  filterSensitiveFileName: false,
   allowAIChangeFormat: true,
   retryCount: 5,
   minimumFreeDiskMb: 3000,

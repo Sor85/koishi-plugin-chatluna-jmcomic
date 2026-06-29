@@ -53,6 +53,9 @@ export const Config: Schema<PluginConfig> = Schema.intersect([
     fileName: Schema.string()
       .description('导出文件名模板，可使用 {{name}} 和 {{id}}')
       .default(defaultConfig.fileName),
+    filterSensitiveFileName: Schema.boolean()
+      .description('发送下载结果时，用 * 替换文件名中的色情敏感词；只影响发送展示名，不修改实际文件路径')
+      .default(defaultConfig.filterSensitiveFileName),
     password: Schema.string().description('PDF 和 ZIP 默认密码；留空则不加密'),
     allowAIChangeFormat: Schema.boolean()
       .description('是否允许模型自行更改默认导出格式')
