@@ -132,9 +132,17 @@ describe('registerChatLunaTools', () => {
       'jmcomic_download'
     ])
     expect(registerTool.mock.calls.every(([, tool]) => {
-      const item = tool as { createTool: () => unknown; selector: () => boolean }
+      const item = tool as { createTool: () => unknown; selector: () => boolean; description?: string }
       return typeof item.createTool === 'function' && item.selector()
     })).toBe(true)
+    expect(registerTool.mock.calls.map(([, tool]) => {
+      return (tool as { description?: string }).description
+    })).toEqual([
+      defaultConfig.searchTool.description,
+      defaultConfig.browseTool.description,
+      defaultConfig.infoTool.description,
+      defaultConfig.downloadTool.description
+    ])
     expect(result).toHaveLength(4)
 
     for (const dispose of result) dispose()

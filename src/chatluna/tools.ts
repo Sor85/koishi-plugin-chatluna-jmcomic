@@ -112,7 +112,7 @@ export function registerChatLunaTools(options: RegisterToolsOptions): ToolDispos
         tool.name = toolConfig.toolName
         tool.description = toolConfig.description
         return tool
-      })
+      }, toolConfig.description)
     )
   })
 }
@@ -371,9 +371,13 @@ function formatSearchItem(item: {
   }
 }
 
-function createChatLunaTool(createTool: () => unknown): ChatLunaTool {
+function createChatLunaTool(
+  createTool: ChatLunaTool['createTool'],
+  description: string
+): ChatLunaTool {
   return {
     createTool,
-    selector: () => true
-  } as ChatLunaTool
+    selector: () => true,
+    description
+  }
 }
